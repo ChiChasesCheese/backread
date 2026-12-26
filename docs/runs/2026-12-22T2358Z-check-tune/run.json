@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-22T23:58:33+00:00",
+  "ended": "2026-12-22T23:59:55+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "ef7f32ebb585f583401ab3571ebd539c25c33f39",
+  "uncommitted_changes": null,
+  "command": "backread eval-check --set evals/check-tune.json --report docs/reports/check-tune.md",
+  "questions": "check-tune.json",
+  "questions_sha256": "00419884082193a0861586040ba69d8f44452bed60c3dc4638c0fc8d85ddf626",
+  "set": "tuning",
+  "count": 12,
+  "claude_code": null,
+  "python": null,
+  "system": "macOS, version not written down",
+  "calls": 49,
+  "failed_calls": null,
+  "usd": null,
+  "models": null,
+  "model_asked_for": "sonnet",
+  "written_afterwards": "Put together after the run from the output it printed. null means that nobody wrote it down. The start is the end minus the 82 seconds that were timed. The calls are worked out from the code: four for every question, and one to see whether anyone is signed in."
+}

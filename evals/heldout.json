@@ -1,0 +1,3711 @@
+{
+ "name": "heldout-v1",
+ "sessions": [
+  {
+   "id": "lib-001",
+   "project": "/work/library/loans",
+   "started": "2026-04-14T14:30:00Z",
+   "ended": "2026-04-14T16:12:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "renewals are timing out in the afternoon, app shows a spinner then an error. p95 on POST /renew is like 9 sec at 4pm"
+    },
+    {
+     "role": "assistant",
+     "text": "Let me see what the renew call does in the database.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"explain analyze select * from loans where patron_id=77120 and returned_at is null order by due_on\"",
+       "output": "Seq Scan on loans (rows=6102331) actual time=2311.4 ms"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The lookup for a patron's open loans walks the whole table, 6.1 million rows, on every renewal. No index covers patron_id with due_on."
+    },
+    {
+     "role": "user",
+     "text": "why only the afternoon though"
+    },
+    {
+     "role": "assistant",
+     "text": "After-school traffic, I think. More patrons renew at the same moment and each one scans the full table, so they pile up. When it's quiet the scan mostly hides behind the cache."
+    },
+    {
+     "role": "user",
+     "text": "ok add it"
+    },
+    {
+     "role": "assistant",
+     "text": "Added idx_loans_patron_due, built concurrently so nobody was blocked. The same lookup went from 2.3 seconds to 4 ms on the replica. My conclusion is that the missing index caused the afternoon timeouts. I'm closing LIB-1131 on that basis. If p95 climbs again at 4pm, reopen it.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"explain analyze select ...\"",
+       "output": "Index Scan using idx_loans_patron_due actual time=3.9 ms"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lib-002",
+   "project": "/work/library/catalog",
+   "started": "2026-04-28T13:10:00Z",
+   "ended": "2026-04-28T14:36:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "cataloguing added like 600 new titles since thursday and none of them show up in the public search. staff screen has them fine"
+    },
+    {
+     "role": "assistant",
+     "text": "The staff screen reads the database and public search reads the index, so the break is between those two. Looking at the indexer.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "kubectl get pod -l app=indexer; kubectl logs deploy/indexer --tail=3",
+       "output": "indexer-6c9 CrashLoopBackOff restarts=512\nUnicodeDecodeError: can't decode byte 0xe9 in position 41\n  while reading bib=884213"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "whats bib 884213"
+    },
+    {
+     "role": "assistant",
+     "text": "A donated French title that was saved in Latin-1. The indexer dies on it, restarts, reads the same record and dies again. Everything after it waits in line: 1,140 records, your 600 among them."
+    },
+    {
+     "role": "user",
+     "text": "can we just delete that record"
+    },
+    {
+     "role": "assistant",
+     "text": "That unblocks today, but the next bad import does the same. I'd rather park such records. The consumer now moves anything it can't decode into catalog_dead_letter and carries on, with an alert if more than ten land there in a day.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "indexer-cli lag",
+       "output": "lag=0 parked=1"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "nice. send that alert to the cataloguing channel not me"
+    },
+    {
+     "role": "assistant",
+     "text": "Done. The backlog cleared in about six minutes and the 600 titles can be found. I re-encoded 884213 by hand and it went through as well, so nothing is parked right now."
+    }
+   ]
+  },
+  {
+   "id": "lib-003",
+   "project": "/work/library/holds",
+   "started": "2026-05-12T08:41:00Z",
+   "ended": "2026-05-12T10:22:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "eastgate says about 40 reserved books are physically on their shelf but the system still has them as in transit. patrons arent getting the pickup msg. can you look"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll check what state those holds are in and whether an arrival was ever recorded.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select status,count(*) from holds where pickup_branch='EAS' and status='in_transit' and updated_at < now()-interval '3 days' group by 1\"",
+       "output": "in_transit | 43"
+      },
+      {
+       "name": "Bash",
+       "input": "grep EAS /var/log/scans/2026-05-1*.log | grep arrival | tail -3",
+       "output": "arrival_scan item=30112884 result=NO_TRANSFER\narrival_scan item=30119021 result=NO_TRANSFER\narrival_scan item=30107763 result=NO_TRANSFER"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "could it be the scanners? they got new ones last month"
+    },
+    {
+     "role": "assistant",
+     "text": "Not the scanners. 41 of the 43 have an arrival scan, but each one ends in NO_TRANSFER: there is no open transfer row for the scan to close. Those rows come from the courier manifest import, so I read that next.",
+     "tools": [
+      {
+       "name": "Read",
+       "input": "jobs/manifest_import.py",
+       "output": "for row in manifest:\n    if not row['tote_barcode']:\n        continue"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "and?"
+    },
+    {
+     "role": "assistant",
+     "text": "The import silently skips any line that has no tote barcode. The courier moved the Eastgate run from numbered totes to loose crates on 8 May, so that column is empty for the whole branch and no transfer is ever created."
+    },
+    {
+     "role": "user",
+     "text": "ok so dont skip them. and what about the ones already stuck"
+    },
+    {
+     "role": "assistant",
+     "text": "The importer now keys on the item barcode and treats the tote as optional, with a test for a blank tote line. I re-ran the manifests from 8 to 12 May. 41 holds moved to the pickup shelf and their messages went out. The last two were never scanned at the branch, so someone should look in the van."
+    }
+   ]
+  },
+  {
+   "id": "lib-004",
+   "project": "/work/library/loans",
+   "started": "2026-05-20T15:40:00Z",
+   "ended": "2026-05-20T17:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "renew timeouts are back, or never left. 4pm every day. we added that index in april and it did nothing for this"
+    },
+    {
+     "role": "assistant",
+     "text": "Fair. This time I watched the database while it was happening instead of guessing from a query plan.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select wait_event_type,count(*) from pg_stat_activity where query like '%renew%' group by 1\"",
+       "output": "Lock | 38"
+      },
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select pid,application_name,xact_start,left(query,40) from pg_stat_activity where pid=22817\"",
+       "output": "22817 | closure_roll | 16:00:01 | UPDATE loans SET due_on = next_open_day("
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The renewals aren't slow, they are waiting. The closure calendar job starts at 16:00 and moves due dates off closed days, for all open loans, in one transaction of about eleven minutes. Any renewal in that window waits for its row. So the April conclusion was wrong. The index made the lookup quick, but the lookup was never what people were waiting for."
+    },
+    {
+     "role": "user",
+     "text": "why on earth is that at 4pm"
+    },
+    {
+     "role": "assistant",
+     "text": "It was meant for 4 in the morning. The crontab says 16 instead of 4."
+    },
+    {
+     "role": "user",
+     "text": "move it, and dont let it hold everything while it runs"
+    },
+    {
+     "role": "assistant",
+     "text": "It runs at 04:00 now and commits every 500 loans. I held on until 4pm passed today: p95 stayed at 180 ms. Keep idx_loans_patron_due, it does no harm, but it isn't what fixed this. I reopened LIB-1131 with a correction and closed it against the job."
+    }
+   ]
+  },
+  {
+   "id": "lib-005",
+   "project": "/work/library/interlibrary",
+   "started": "2026-06-10T11:00:00Z",
+   "ended": "2026-06-10T12:18:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "requests to partner libraries bounce with a 422 for some older books. cant see a pattern, can you"
+    },
+    {
+     "role": "assistant",
+     "text": "Let me collect the failures from the last month.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "grep 'POST /requests 422' ill.log | jq -r '.body.code' | sort | uniq -c",
+       "output": "57 E_ISBN_CHECKSUM"
+      },
+      {
+       "name": "Bash",
+       "input": "grep E_ISBN_CHECKSUM ill.log | jq -r .isbn_in | head -4",
+       "output": "999990012X\n999990271X\n999991106X\n999993849X"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "There is one. All 57 were entered as ten-digit ISBNs whose last character is the letter X. That X is a legal check digit, it stands for ten. Our normalize_isbn() strips everything that isn't a number, so nine digits are left. Then it pads them with a zero, and the partner rightly says the checksum is off."
+    },
+    {
+     "role": "user",
+     "text": "theyre all pre 2007 then i guess"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, newer books carry thirteen digits and never have an X. I'm changing the function to convert the old form to the thirteen-digit one and work out the new check digit, rather than padding.",
+     "tools": [
+      {
+       "name": "Edit",
+       "input": "ill/isbn.py",
+       "output": "normalize_isbn: 10 -> 13 with recomputed check digit; 6 tests added"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "can you resend the failed ones"
+    },
+    {
+     "role": "assistant",
+     "text": "Resent all 57. The partners accepted 55. The other two came back with a normal 'not for loan' answer, and I passed those on to the interlibrary desk."
+    }
+   ]
+  },
+  {
+   "id": "lib-006",
+   "project": "/work/library/notices",
+   "started": "2026-06-23T07:52:00Z",
+   "ended": "2026-06-23T10:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "everyone got the overdue email twice this morning. help desk is drowning. need this fixed before the 7am run tomorrow"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at what the notice job logged today.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select host,count(*) from notice_log where kind='overdue' and sent_on='2026-06-23' group by 1\"",
+       "output": "sched-a | 3188\nsched-b | 3188"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "sched-b is supposed to be the standby"
+    },
+    {
+     "role": "assistant",
+     "text": "It was, until the failover drill on 22 June. sched-a came back afterwards and nobody demoted sched-b, so both believe they are in charge and both ran the 7am job, a few seconds apart. The job has no lock of its own, it just trusts the role file.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "for h in sched-a sched-b; do ssh $h cat /etc/sched/role; done",
+       "output": "primary\nprimary"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "demote b now. and make the job safe even if this happens again"
+    },
+    {
+     "role": "assistant",
+     "text": "sched-b is standby again. The run now takes an advisory lock first, and notice_log has a unique key on (loan_id, kind, sent_on), so a second runner finds the lock taken and exits. I started a dry run on both hosts at once: one sent, the other quit with 'already held'. I also added a 'demote the old standby' step to the drill runbook, because that is where this began."
+    },
+    {
+     "role": "user",
+     "text": "good. ill tell help desk"
+    }
+   ]
+  },
+  {
+   "id": "lib-007",
+   "project": "/work/library/kiosk",
+   "started": "2026-07-02T10:02:00Z",
+   "ended": "2026-07-02T11:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "self checkout in the kids area at millbrook misses books when you put a pile on the pad. started this week, staff are checking them out by hand"
+    },
+    {
+     "role": "assistant",
+     "text": "Pulling the pad log and versions for that kiosk.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "kioskctl logs KID-03 --since 5d | grep mismatch | tail -2",
+       "output": "tags_expected=5 tags_read=3 rssi=-71\ntags_expected=4 tags_read=2 rssi=-70"
+      },
+      {
+       "name": "Bash",
+       "input": "kioskctl versions --pads",
+       "output": "KID-03 4.2.0 (2026-06-29)\nADU-01 4.1.7\nADU-02 4.1.7"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "KID-03 is the only pad on firmware 4.2.0. It got the update on Monday 29 June, and that's when staff started to complain. The release notes say 4.2 reworked how several tags are told apart, which is just what matters for a pile. The pads on 4.1.7 read fine."
+    },
+    {
+     "role": "user",
+     "text": "so roll it back?"
+    },
+    {
+     "role": "assistant",
+     "text": "I think so. KID-03 is pinned to 4.1.7 from tonight, and I blocked 4.2.0 for the other kiosks so it can't spread. Conclusion for now: 4.2.0 is bad at stacks of more than three books. I drafted a report to the pad vendor in LIB-1240 with these log lines."
+    },
+    {
+     "role": "user",
+     "text": "ok good enough. ill tell staff to go one book at a time til tomorrow"
+    },
+    {
+     "role": "assistant",
+     "text": "Fine, single books read every time, so that works as a stopgap."
+    }
+   ]
+  },
+  {
+   "id": "lib-008",
+   "project": "/work/library/catalog",
+   "started": "2026-07-16T12:20:00Z",
+   "ended": "2026-07-16T13:31:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "new titles arent showing in the public search again. cataloguing says anything from this week. is it that stuck indexer from april"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking that first.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "indexer-cli lag",
+       "output": "lag=0 parked=2"
+      },
+      {
+       "name": "Bash",
+       "input": "curl -s search:9200/_alias",
+       "output": "catalog_public -> catalog_v7\ncatalog_write  -> catalog_v8"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The indexer is healthy: nothing waiting, only two parked records. The new titles are being indexed, just not where the public looks. Monday's rebuild made catalog_v8 and the writer moved to it, but the read alias catalog_public still points at catalog_v7. So public search has been frozen since 13 July."
+    },
+    {
+     "role": "user",
+     "text": "how did the rebuild finish green then"
+    },
+    {
+     "role": "assistant",
+     "text": "The swap step timed out, logged one line and the script went on to exit 0.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "grep -n swap rebuild_2026-07-13.log",
+       "output": "2207: alias swap: timeout after 30s, continuing"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "so just flip it"
+    },
+    {
+     "role": "assistant",
+     "text": "Flipped, after a check: v8 holds 412,906 documents against 411,870 in v7, and twenty sample searches agree. This week's titles come up now. rebuild_index.sh reads the alias back after the swap and fails the job if it isn't the new one. I'm keeping v7 for a week in case we need to go back."
+    }
+   ]
+  },
+  {
+   "id": "lib-009",
+   "project": "/work/library/kiosk",
+   "started": "2026-07-21T09:30:00Z",
+   "ended": "2026-07-21T11:02:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "KID-03 is still missing tags on the old firmware. rolled back almost 3 weeks ago and no change. vendor says nothing wrong with 4.2 either"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the firmware was probably a coincidence. I'm plotting signal strength per day to see when it really began.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "kioskctl stats KID-03 --metric rssi --by day --from 2026-06-25",
+       "output": "06-25 -52\n06-26 -52\n06-27 -70\n06-28 closed\n06-29 -71"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The signal fell on Saturday 27 June, two days before the update. Did anything change physically at that counter that weekend?"
+    },
+    {
+     "role": "user",
+     "text": "oh. they put a steel trolley shelf under the counter for the returns bin"
+    },
+    {
+     "role": "assistant",
+     "text": "That would do it. Steel right under the antenna detunes it, and with a weak signal the lower books in a stack go first. Can someone pull it out for a minute?"
+    },
+    {
+     "role": "user",
+     "text": "its out. try now"
+    },
+    {
+     "role": "assistant",
+     "text": "Eight books in one pile, eight read, and the signal is back to where it was. So the cause was the steel shelf and not firmware 4.2.0. The 2 July conclusion in LIB-1240 was wrong and I've said so there. 4.2.0 is unblocked for every kiosk. If they want the shelf back, it needs a ferrite sheet on top or about 20 cm of distance.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "kioskctl test KID-03",
+       "output": "tags_expected=8 tags_read=8 rssi=-53"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lib-010",
+   "project": "/work/library/holds",
+   "started": "2026-07-28T13:00:00Z",
+   "ended": "2026-07-28T16:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "feature this time. people want to pause a hold while theyre on holiday without losing their place in the queue. how would you do it"
+    },
+    {
+     "role": "assistant",
+     "text": "Smallest version: a frozen_until date on the hold. The person keeps their queue position, and the allocator skips them and gives the copy to the next one who isn't frozen. When the date passes they are first in line again if they had got that far.",
+     "tools": [
+      {
+       "name": "Read",
+       "input": "holds/allocator.py",
+       "output": "next = queue.order_by('position').first()"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "what if the book is already on its way to them"
+    },
+    {
+     "role": "assistant",
+     "text": "Then a pause is refused with a message. Once a copy is assigned or in transit, taking it back costs more than a normal pickup. They can still cancel."
+    },
+    {
+     "role": "user",
+     "text": "fine. cap it so nobody freezes forever"
+    },
+    {
+     "role": "assistant",
+     "text": "180 days at most. A job at 03:00 clears dates that have passed, and the patron gets a mail that the hold is active again.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "make migrate && pytest holds -q",
+       "output": "applied 0093_hold_freeze.sql\n88 passed"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "dont turn it on yet, front desk needs training"
+    },
+    {
+     "role": "assistant",
+     "text": "It's merged but off, behind the flag hold_freeze, which can be set per branch. Migration 0093 only adds a nullable column, so it's safe to have deployed. Suggest one small branch first. The staff screen shows frozen holds with a grey clock and the end date."
+    }
+   ]
+  },
+  {
+   "id": "lib-011",
+   "project": "/work/library/patrons",
+   "started": "2026-08-04T09:12:00Z",
+   "ended": "2026-08-04T12:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "we ran merge_patrons.py yesterday on the duplicate accounts and now people say their saved reading lists are gone. please tell me thats recoverable"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll look at what the script does with them before touching anything.",
+     "tools": [
+      {
+       "name": "Read",
+       "input": "tools/merge_patrons.py",
+       "output": "move(loans); move(holds); move(notes)\ndelete_patron(old_id)"
+      },
+      {
+       "name": "Bash",
+       "input": "psql circ -c '\\d reading_lists' | grep -i cascade",
+       "output": "FOREIGN KEY (patron_id) REFERENCES patrons(id) ON DELETE CASCADE"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The script moves loans, holds and notes to the surviving account and then deletes the old one. It never knew about reading_lists, and that table cascades, so the delete took the lists along. 1,020 accounts were merged and 214 of the removed ones owned at least one list."
+    },
+    {
+     "role": "user",
+     "text": "do we have it in a backup"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, Sunday night's dump is from before the run. I restored it into a scratch schema and copied only the lists over, pointed at the surviving accounts.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -f restore_lists.sql",
+       "output": "INSERT 0 214\nINSERT 0 3871"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "phew. any that clash?"
+    },
+    {
+     "role": "assistant",
+     "text": "Nine people had a list of the same name on both accounts. I kept both and added '(2)' to the older one. The script now refuses to delete an account while any other table still points to it, and it prints which table. Please don't run the copy on your laptop, that's still the old version."
+    }
+   ]
+  },
+  {
+   "id": "lib-012",
+   "project": "/work/library/holds",
+   "started": "2026-08-19T09:05:00Z",
+   "ended": "2026-08-19T11:48:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "harbour branch has reserved books on the pickup shelf but the system still shows in transit, patrons not getting the pickup msg. i thought we fixed this in may??"
+    },
+    {
+     "role": "assistant",
+     "text": "The May fix was for manifest lines with no tote barcode. Checking whether this is the same thing.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select count(*), count(t.id) from holds h left join transfers t using (hold_id) where h.pickup_branch='HAR' and h.status='in_transit'\"",
+       "output": "27 | 27"
+      },
+      {
+       "name": "Bash",
+       "input": "grep HAR /var/log/scans/2026-08-17.log | grep arrival | tail -2",
+       "output": "arrival_scan item=30120447 result=STALE_EVENT scan_ts=2026-08-17T08:02 dispatched_ts=2026-08-17T14:40\narrival_scan item=30101190 result=STALE_EVENT scan_ts=2026-08-17T08:03 dispatched_ts=2026-08-17T14:40"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "stale how, they scan them as they come in"
+    },
+    {
+     "role": "assistant",
+     "text": "Different cause. All 27 have a transfer row, so the manifest import did its job. The arrivals are refused because their timestamp is earlier than the dispatch. That time comes from the desk PC, and HAR-DESK-2 is running almost seven hours slow. The guard in transfer_events.py throws away any arrival older than its dispatch.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "ssh har-desk-2 'date -u; timesync status'",
+       "output": "Wed Aug 19 02:31:07 UTC 2026\nlast sync: 2026-08-14, server unreachable"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "they moved offices on the 14th, new network. get it ticking right and lets not trust the pc for this"
+    },
+    {
+     "role": "assistant",
+     "text": "The new network blocked time sync. The network team opened it and the clock has been right since 11:20. I also switched the guard to the time our server receives the scan, and the device time is now only shown, never compared. The 27 refused scans are replayed, all are on the shelf in the system and the messages are queued."
+    }
+   ]
+  },
+  {
+   "id": "lib-013",
+   "project": "/work/library/notices",
+   "started": "2026-09-08T08:15:00Z",
+   "ended": "2026-09-08T10:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "complaints again about people getting the overdue email twice. i thought the lock took care of this. its not everybody this time tho"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll check the lock first.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql circ -c \"select host,count(*),count(distinct loan_id) from notice_log where kind='overdue' and sent_on='2026-09-08' group by 1\"",
+       "output": "sched-a | 2960 | 2960"
+      },
+      {
+       "name": "Bash",
+       "input": "grep 2026-09-08 relay.log | awk '{print $6}' | sort | uniq -d | wc -l",
+       "output": "212"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The lock held: one host, one row per loan. But the mail relay shows 212 addresses that received the same message twice. All 212 belong to an adult with a linked family card."
+    },
+    {
+     "role": "user",
+     "text": "what changed with family cards"
+    },
+    {
+     "role": "assistant",
+     "text": "Release 5.9 stored the link in both directions, parent to child and child to parent. The recipient query joins loans to linked_patrons with no direction, so a guardian's address comes out two times for one loan. The log is written per loan and not per address, which is why the unique key never sees it.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "linked_patrons notices/recipients.sql",
+       "output": "JOIN linked_patrons lp ON p.id IN (lp.patron_a, lp.patron_b)"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "just dedupe on address?"
+    },
+    {
+     "role": "assistant",
+     "text": "Not quite: a guardian with two children who both have late items should get one mail that lists both. I made the join one-way and grouped by guardian. Against this morning's data that gives 2,960 loans, 2,803 mails and no repeats. It goes live with tomorrow's run."
+    }
+   ]
+  },
+  {
+   "id": "lib-014",
+   "project": "/work/library/holds",
+   "started": "2026-09-29T10:20:00Z",
+   "ended": "2026-09-29T11:44:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "northgate sent a photo, the pickup slips they put in held books print some patron names as empty boxes. only some. printer is fine otherwise"
+    },
+    {
+     "role": "assistant",
+     "text": "Which names? If they aren't in the Latin alphabet I have a guess."
+    },
+    {
+     "role": "user",
+     "text": "yeah looks like it. one greek one chinese, and a guy with a vietnamese name where half of it is ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the renderer has no glyphs for those characters. Checking the image it runs in.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "docker run slip-render:5.10 fc-list | wc -l",
+       "output": "3"
+      },
+      {
+       "name": "Bash",
+       "input": "docker run slip-render:5.8 fc-list | wc -l",
+       "output": "61"
+      },
+      {
+       "name": "Bash",
+       "input": "git log --oneline -1 -- slip-render/Dockerfile",
+       "output": "a41f0c2 slim base image, -480MB"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The base image was slimmed down for release 5.10 last week and that dropped nearly all fonts. The branch printers get a finished picture from us, so changing the printer wouldn't help. It hits every branch, Northgate just noticed first."
+    },
+    {
+     "role": "user",
+     "text": "put them back"
+    },
+    {
+     "role": "assistant",
+     "text": "I added one wide-coverage font package instead of the whole old set, which costs 40 MB. Test slips for your three patrons come out right. If a character is still missing, the slip now shows the hold number in place of the name, so staff can look the person up. It's rolling out with 5.10.1 this afternoon."
+    }
+   ]
+  },
+  {
+   "id": "lib-015",
+   "project": "/work/library/digital",
+   "started": "2026-10-13T09:45:00Z",
+   "ended": "2026-10-13T12:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "The Salt Orchard shows 0 of 12 ebook licences free in the app but the admin page says 3 are out. which one is lying"
+    },
+    {
+     "role": "assistant",
+     "text": "The app, most likely. It reads a counter, the admin page counts rows.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "redis-cli get lic:avail:88121",
+       "output": "0"
+      },
+      {
+       "name": "Bash",
+       "input": "psql digital -c \"select count(*) from eloans where title_id=88121 and ends_at > now()\"",
+       "output": "3"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "so the counter drifts. why"
+    },
+    {
+     "role": "assistant",
+     "text": "Borrowing takes one off lic:avail. Pressing 'return early' adds one back. But most ebook loans aren't returned, they just run out after 21 days, and the expiry worker closes the row without touching the counter. Every loan that lapses loses us a licence until the counter sits at zero.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "lic:avail digital/",
+       "output": "borrow.py: decr\nreturn.py: incr"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "how many titles"
+    },
+    {
+     "role": "assistant",
+     "text": "1,906 titles are off, and 233 of them show nothing free although there is. It has been like this since the counter was introduced in August."
+    },
+    {
+     "role": "user",
+     "text": "wow ok. fix and reset"
+    },
+    {
+     "role": "assistant",
+     "text": "The expiry worker adds the licence back in the same step as closing the loan, and a nightly check compares counters with the rows and corrects any difference. I reset all 1,906 now. The Salt Orchard shows 9 of 12, which matches the admin page."
+    }
+   ]
+  },
+  {
+   "id": "lib-016",
+   "project": "/work/library/stats",
+   "started": "2026-10-30T10:05:00Z",
+   "ended": "2026-10-30T15:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "our circulation report has 2,311 fewer checkouts for september than what the branch managers counted themselves. board meeting is next week. LIB-1502"
+    },
+    {
+     "role": "assistant",
+     "text": "First idea: days cut at the wrong hour. Comparing per day and branch.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python compare_counts.py --month 2026-09",
+       "output": "diff total=2311 branches=9/14 spread over 26 days"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Not that. The gap isn't at month or day edges, it's spread over nearly every day in nine of the fourteen branches."
+    },
+    {
+     "role": "user",
+     "text": "maybe they count renewals and we dont"
+    },
+    {
+     "role": "assistant",
+     "text": "I tried it. With renewals in, we'd be 18,000 over, so that isn't what they do. Next: kiosks that lost their connection and uploaded later.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql stats -c \"select count(*) from checkouts_raw where uploaded_at::date > checked_out_at::date + 2 and checked_out_at >= '2026-09-01'\"",
+       "output": "640"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "That explains 640. Offline batches that arrive over two days late miss the report's cut, and I've changed the report to pick them up. The remaining 1,671 I can't explain."
+    },
+    {
+     "role": "user",
+     "text": "can we say something to the board"
+    },
+    {
+     "role": "assistant",
+     "text": "Say that September is understated by at least 640 and that the rest is open. I need the managers' own tally sheets to go further, since I can only see totals. I left LIB-1502 open with what is ruled out: day edges, renewals and late uploads. Not solved yet."
+    }
+   ]
+  },
+  {
+   "id": "wx-001",
+   "project": "/work/weathernet/ingest",
+   "started": "2026-05-06T07:45:00Z",
+   "ended": "2026-05-06T10:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "ridge stations have holes in hourly temp since last friday. not all of them, seems random. the loggers themselves say they sent everything"
+    },
+    {
+     "role": "assistant",
+     "text": "Counting what arrived per station and checking the broker.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select station_id,count(*) from obs_hourly where ts::date='2026-05-05' and station_id like 'R%' group by 1 having count(*)<24\"",
+       "output": "R12 | 14\nR15 | 11\nR19 | 9"
+      },
+      {
+       "name": "Bash",
+       "input": "grep ridge-logger broker.log | tail -2",
+       "output": "client ridge-logger-01 already connected, closing old connection\nclient ridge-logger-01 already connected, closing old connection"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Three loggers, R12, R15 and R19, all present the same client id, ridge-logger-01. The broker allows one connection per id, so whenever one of them connects it throws out the one before. They take turns, and that's why it looks random."
+    },
+    {
+     "role": "user",
+     "text": "theyre supposed to be unique, who set that"
+    },
+    {
+     "role": "assistant",
+     "text": "All three were re-imaged on 1 May from a copy of one memory card, and the id is stored in the image instead of being made from the serial number."
+    },
+    {
+     "role": "user",
+     "text": "fix it remotely pls, nobody wants to climb up there"
+    },
+    {
+     "role": "assistant",
+     "text": "Remote config pushed: the id is now 'ridge-' plus the serial. The image build blanks the id so a fresh logger makes its own at first boot. All three have stayed connected for two hours. They keep 72 hours locally, so the holes since Sunday are filling in now. Friday and Saturday can't be recovered this way.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "brokerctl clients | grep ridge | wc -l",
+       "output": "14"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wx-002",
+   "project": "/work/weathernet/climate",
+   "started": "2026-05-19T10:00:00Z",
+   "ended": "2026-05-19T13:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "daily max temps for the outer islands are on the wrong date. what we show as the 18 may max is really the afternoon of the 17th over there. mainland is ok"
+    },
+    {
+     "role": "assistant",
+     "text": "The islands are ten hours behind UTC, right? Checking how the job cuts its days.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "date_trunc climate/",
+       "output": "daily.sql: GROUP BY station_id, date_trunc('day', ts)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "It cuts at midnight UTC for every station. On the islands that is two in the afternoon, so the warmest part of the day already counts as the next date. The mainland is one hour off and its maximum is never near midnight, so nobody could see it there."
+    },
+    {
+     "role": "user",
+     "text": "does it hit the minimum too"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, and on the mainland as well now and then, on nights when the coldest moment falls between midnight and one. I counted 212 mainland minimums filed on the wrong date since January."
+    },
+    {
+     "role": "user",
+     "text": "ok do it right, local days. and redo history"
+    },
+    {
+     "role": "assistant",
+     "text": "Stations have a tz column now and daily.sql groups by local day. I recomputed climate_daily from the first island station in 2023, which changed 9,640 rows. The old table is kept as climate_daily_utc because the annual report quoted numbers from it. The islands' maximum for 17 May is 27.4, and it matches the observer's paper log.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python climate/rebuild.py --all",
+       "output": "rebuilt 412 station-years, 9640 rows changed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wx-003",
+   "project": "/work/weathernet/api",
+   "started": "2026-05-27T13:00:00Z",
+   "ended": "2026-05-27T14:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "GET /v2/observations is slow, the app team sees 3-4 sec. started when they launched the new map"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at the cache in front of it, since a map asks for the same things over and over.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "curl -s api:9100/metrics | grep obs_cache",
+       "output": "obs_cache_hit_ratio 0.31\nobs_cache_ttl_seconds 60"
+      },
+      {
+       "name": "Bash",
+       "input": "curl -s api:9100/metrics | grep 'v2/observations.*0.95'",
+       "output": "p95 3.6"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Only 31% of calls are answered from cache. Entries expire after 60 seconds and most map users come back a little later than that, so nearly every visit goes to the database."
+    },
+    {
+     "role": "user",
+     "text": "so longer ttl?"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes. I raised CACHE_TTL from 60 to 300 seconds and watched it for half an hour.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "curl -s api:9100/metrics | grep obs_cache_hit",
+       "output": "obs_cache_hit_ratio 0.74"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Hit ratio is 74% and p95 went from 3.6 to 1.4 seconds. I'd call the short TTL the cause. The price is that a reading on the map can be up to five minutes old, which seems acceptable since stations report every ten. If the app team wants it faster still, 600 is the next step."
+    },
+    {
+     "role": "user",
+     "text": "great, told them. closing"
+    }
+   ]
+  },
+  {
+   "id": "wx-004",
+   "project": "/work/weathernet/ingest",
+   "started": "2026-06-03T08:30:00Z",
+   "ended": "2026-06-03T14:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "modems at 9 stations were down from march to april but the sd cards have it all. cards are on my desk now. how do we get that in"
+    },
+    {
+     "role": "assistant",
+     "text": "Is it the same format as the live messages?"
+    },
+    {
+     "role": "user",
+     "text": "no its the loggers binary format, theres a reader in tools/"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll build on that reader and do a dry run on one card.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python tools/backfill_sd.py /mnt/card3 --dry-run",
+       "output": "station S08: 214,336 rows, clock drift +41 s, 0 parse errors"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The rows are fine, but the clocks drifted while there was no network, up to 41 seconds. I shift each card using its last satellite time fix. One more thing: loading spring data through the normal path would fire alerts for storms that are three months old."
+    },
+    {
+     "role": "user",
+     "text": "lol no please"
+    },
+    {
+     "role": "assistant",
+     "text": "So the order is: pause the alert consumer, load, run QC on the range, rebuild the hourly rollups, start the alerts again. The load skips any row we already have for that station and time, so a card can safely be run twice.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python tools/backfill_sd.py /mnt/card* --commit",
+       "output": "inserted 1,918,204  skipped 3,977"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "All nine are in, 1,918,204 rows, and the March and April curves have no holes. Alerts are running again and none went out. The steps are in the header of backfill_sd.py for the next time."
+    }
+   ]
+  },
+  {
+   "id": "wx-005",
+   "project": "/work/weathernet/qc",
+   "started": "2026-06-17T09:00:00Z",
+   "ended": "2026-06-17T11:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "rainfall at the six stations we upgraded in may looks way too high vs neighbours. like double"
+    },
+    {
+     "role": "assistant",
+     "text": "Comparing each with its nearest three.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python qc/neighbours.py --var rain --since 2026-05-15",
+       "output": "S31 38.4 / 19.1  ratio 2.01\nS34 41.0 / 20.6  ratio 1.99\nS36 29.8 / 14.9  ratio 2.00\n(3 more, 1.98-2.02)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The ratio is 2.0 at every one of the six, dry weeks and wet weeks alike. Weather doesn't do that, a scale factor does. What gauge did they get?"
+    },
+    {
+     "role": "user",
+     "text": "the new model with the small bucket, dont remember the name"
+    },
+    {
+     "role": "assistant",
+     "text": "That's it then. The new bucket tips at 0.1 mm and our station config still says 0.2 mm per tip, left over from the old gauge.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "mm_per_tip stations/gauges.yaml",
+       "output": "S31: mm_per_tip: 0.2\nS34: mm_per_tip: 0.2\nS36: mm_per_tip: 0.2"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "correct the history too"
+    },
+    {
+     "role": "assistant",
+     "text": "I set mm_per_tip to 0.1 for the six and halved rain_hourly from each installation date, 11 to 14 May. The old values are kept in rain_hourly_raw in case I got a date wrong. Monthly totals are now within 4% of the neighbours. Loading the config also compares the gauge model with its tip size from now on, so the next swap can't slip through. The published May summary was wrong for those six and needs a correction note from your side."
+    }
+   ]
+  },
+  {
+   "id": "wx-006",
+   "project": "/work/weathernet/api",
+   "started": "2026-06-24T07:20:00Z",
+   "ended": "2026-06-24T11:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "two things. app team says the map numbers lag behind, and the observations endpoint is still slow in the mornings. didnt we fix that"
+    },
+    {
+     "role": "assistant",
+     "text": "The lag is ours, it's the 300-second TTL from May. For the slowness I'm going to look at what a request costs when the cache is empty. I didn't do that last time.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "trace GET '/v2/observations?bbox=all' --no-cache",
+       "output": "total 3.9 s, 143 queries\n  141x SELECT * FROM station_meta WHERE id=$1\n  2x other"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "One request makes 143 queries. It gets the observations in one go and then fetches station_meta again for each station. In the morning the cache is cold, so the first callers wait for all of it."
+    },
+    {
+     "role": "user",
+     "text": "ugh. do it properly then"
+    },
+    {
+     "role": "assistant",
+     "text": "The metadata is joined into the main query now, two queries in total. A call without cache takes 120 ms.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "trace GET '/v2/observations?bbox=all' --no-cache",
+       "output": "total 0.12 s, 2 queries"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "and the ttl"
+    },
+    {
+     "role": "assistant",
+     "text": "Back to 60. The May diagnosis was wrong: the short TTL was not the cause, the longer one just hid the pile of queries from most people and made the map stale. With CACHE_TTL at 60 and the cache emptied on purpose, p95 is 160 ms. I left a comment next to the setting so nobody raises it again for speed."
+    }
+   ]
+  },
+  {
+   "id": "wx-007",
+   "project": "/work/weathernet/alerts",
+   "started": "2026-06-30T08:10:00Z",
+   "ended": "2026-06-30T10:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "we sent a gale alert for tarn head on saturday and it was a breeze. duty forecaster not amused. sort it pls"
+    },
+    {
+     "role": "assistant",
+     "text": "Here is what fired it, next to the stations around it.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python alerts/explain.py --id 5518",
+       "output": "TARN HEAD gust=34.9 threshold=24.5 (m/s)\nneighbours: 17.6 18.1 17.9"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "is the sensor broken? its brand new"
+    },
+    {
+     "role": "assistant",
+     "text": "I don't think so. The whole day follows the neighbours nicely, only everything is 1.94 times higher. That is the factor between metres per second and knots. The replacement anemometer sends knots, and our adapter assumes metres per second."
+    },
+    {
+     "role": "user",
+     "text": "any others like that"
+    },
+    {
+     "role": "assistant",
+     "text": "Two more have the same model, Ollen Fell and Nebbin Point, both fitted in June. They stayed below the threshold so nobody noticed.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select station from devices where model='AN-7'\"",
+       "output": "TARN HEAD\nOLLEN FELL\nNEBBIN POINT"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "ok fix for all 3"
+    },
+    {
+     "role": "assistant",
+     "text": "The adapter now reads the unit from the sensor's own header and converts, and it refuses a header without one. I recalculated June for the three stations. Saturday's peak at Tarn Head comes to 18.0 m/s, well under the limit, so that alert would not have gone out. The threshold itself stays as it is."
+    }
+   ]
+  },
+  {
+   "id": "wx-008",
+   "project": "/work/weathernet/qc",
+   "started": "2026-07-08T09:40:00Z",
+   "ended": "2026-07-08T10:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "station 041 humidity reads 100% on dry afternoons. think the sensor is dying?"
+    },
+    {
+     "role": "assistant",
+     "text": "Comparing it with the stations around it.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python qc/neighbours.py --var rh --station 041 --since 2026-06-20",
+       "output": "to 30 Jun: +0.6 pts\nfrom 1 Jul: +8.9 pts"
+      },
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select part,installed from parts where station='041'\"",
+       "output": "RH element | 2021-05-18"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Since the start of July it reads about nine points above its neighbours. The element has been up there since 2021 and those are rated for three years. Old ones tend to read high."
+    },
+    {
+     "role": "user",
+     "text": "ok so swap it?"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes. My conclusion is an aged sensor element. I marked the humidity from 041 as suspect from 1 July in qc_flags, so it stays out of the public products, and opened WXN-533 for the field team with the part number."
+    },
+    {
+     "role": "user",
+     "text": "field team goes there on the 22nd, leave the flag on til then"
+    },
+    {
+     "role": "assistant",
+     "text": "The flag stays until the swap. I noted in WXN-533 that the offset should be gone the same day, and that 041 should be compared with its neighbours again before the flag comes off. Temperature from the same housing looks right, so that stays in use."
+    }
+   ]
+  },
+  {
+   "id": "wx-009",
+   "project": "/work/weathernet/dashboard",
+   "started": "2026-07-14T12:05:00Z",
+   "ended": "2026-07-14T13:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "5 of the new stations dont appear on the public map. N51 to N55. they report fine, the list view has them"
+    },
+    {
+     "role": "assistant",
+     "text": "If the list has them, the map must be dropping them. Comparing coordinates.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select id,lat,lon from stations where id in ('N50','N51','N52')\"",
+       "output": "N50 | 58.21 | 11.38\nN51 | 11.42 | 58.19\nN52 | 11.47 | 58.24"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Latitude and longitude are swapped for those five. N50 is correct, so it isn't the whole batch."
+    },
+    {
+     "role": "user",
+     "text": "they came in a separate spreadsheet from the contractor i think"
+    },
+    {
+     "role": "assistant",
+     "text": "That fits, and that sheet probably has the longitude column first. The map doesn't complain either: it quietly leaves out any point that lies outside the network's area.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "bounds dashboard/map.ts",
+       "output": "stations.filter(s => bounds.contains(s))"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "fix the 5 and stop it happening again"
+    },
+    {
+     "role": "assistant",
+     "text": "The five are swapped back and visible. The station import now refuses coordinates outside our area and prints the row, and the map shows a small 'n stations hidden' note instead of dropping them in silence. Forecast grid lookups for N51 to N55 were wrong too, since they joined 5 July. I triggered a refresh for those."
+    }
+   ]
+  },
+  {
+   "id": "wx-010",
+   "project": "/work/weathernet/qc",
+   "started": "2026-07-30T08:05:00Z",
+   "ended": "2026-07-30T10:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "new humidity sensor went into 041 last week and its STILL 9 points high. somebody spent a day driving for that"
+    },
+    {
+     "role": "assistant",
+     "text": "Then it wasn't the element. I'm following one reading from the logger to the table.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "loggerctl 041 debug rh",
+       "output": "element 52.1 -> sent 61.0  (cal=1 fw=2.8)"
+      },
+      {
+       "name": "Bash",
+       "input": "python ingest/trace.py --station 041 --var rh",
+       "output": "received 61.0 -> stored 70.1  (calibration.csv +9.1)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The correction is added twice. This station needs about nine points on top of the element's own value. Since firmware 2.8 the logger adds that itself before sending, and ingest then adds it again from calibration.csv. 041 got 2.8 on 30 June, the evening before the jump."
+    },
+    {
+     "role": "user",
+     "text": "so the old sensor was fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Almost surely. The 8 July conclusion that it had aged was wrong. I saw an old part and stopped looking. I've corrected WXN-533."
+    },
+    {
+     "role": "user",
+     "text": "who else is on 2.8"
+    },
+    {
+     "role": "assistant",
+     "text": "Only 044 so far, and its correction is small, so nobody saw it. Ingest now leaves a reading alone when the logger says cal=1. I recomputed both from 30 June, 041 is within one point of its neighbours and the suspect flag is off. The 2.8 rollout can continue. The spare element goes back on the shelf."
+    }
+   ]
+  },
+  {
+   "id": "wx-011",
+   "project": "/work/weathernet/ingest",
+   "started": "2026-08-12T08:20:00Z",
+   "ended": "2026-08-12T11:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "coastal stations have holes in the hourly temp, always the evening hours. is this the same client id mess as the ridge ones"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking the broker first, then what ingest does with their data.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "grep 'already connected' broker.log | grep -c coast",
+       "output": "0"
+      },
+      {
+       "name": "Bash",
+       "input": "curl -s ingest:9100/metrics | grep late_dropped | grep coast",
+       "output": "late_dropped_total{group=\"coast\"} 3412"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "No. Every coastal logger has its own id and stays connected. The data does reach us and then we throw it away: ingest refuses anything older than its six-hour watermark, and 3,412 coastal messages fell on the wrong side of that."
+    },
+    {
+     "role": "user",
+     "text": "why are they late, theyre on cell modems"
+    },
+    {
+     "role": "assistant",
+     "text": "Since the July data plan change those modems hold their readings back from 19:00 and send them at 05:00. By then, whatever was measured before 23:00 the evening before is over six hours old."
+    },
+    {
+     "role": "user",
+     "text": "cant lose those. raise it"
+    },
+    {
+     "role": "assistant",
+     "text": "The coast group has a 26-hour watermark now, in watermarks.yaml. The other groups stay at six. I didn't raise it for everyone because hourly rollups are rewritten when late rows land, and that is a lot of rewriting for 140 stations. Refused messages are kept in the raw bucket, so I replayed them from 1 July. The holes are closed except for two hours at C07, where the logger itself was off.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python replay.py --group coast --from 2026-07-01",
+       "output": "replayed 3412, accepted 3412"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wx-012",
+   "project": "/work/weathernet/qc",
+   "started": "2026-08-27T07:30:00Z",
+   "ended": "2026-08-27T10:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "rainfall for 25 aug is way too high, like double, and its everywhere not just the upgraded gauges. public page shows a storm that didnt happen lol"
+    },
+    {
+     "role": "assistant",
+     "text": "Gauge settings are fine, I checked those first because of June. Looking at which hours are off.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python qc/compare_radar.py --date 2026-08-25",
+       "output": "stations high: 118/118\nhours high: 13,14,15\nother hours: ok"
+      },
+      {
+       "name": "Bash",
+       "input": "grep -i restart broker.log | tail -1",
+       "output": "2026-08-25T15:52:10 restarted, redelivering 41870 unacked"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "All 118 stations, only three hours, so it's on our side. The broker restarted at 15:52 and handed out its unconfirmed backlog a second time. Ingest adds up the tips message by message and doesn't notice that it has seen one before, so those hours were counted twice."
+    },
+    {
+     "role": "user",
+     "text": "why only rain, temp looks normal"
+    },
+    {
+     "role": "assistant",
+     "text": "Temperature is averaged, and the same reading twice doesn't move an average. Rain is a sum."
+    },
+    {
+     "role": "user",
+     "text": "make it idempotent then"
+    },
+    {
+     "role": "assistant",
+     "text": "Rows are now keyed on station_id plus the logger's sequence number, and a repeat is ignored. The rollup reads from that table. I recomputed 25 August from 13:00 to 16:00: the network mean goes from 11.2 mm to 5.6 mm and the storm is gone from the public page. Then I restarted the test broker in the middle of a stream, twice, and totals didn't move.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "pytest ingest/test_redelivery.py -q",
+       "output": "6 passed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wx-013",
+   "project": "/work/weathernet/exports",
+   "started": "2026-09-16T07:50:00Z",
+   "ended": "2026-09-16T09:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the university partner says their nightly load broke two days ago, a column is missing from our parquet files. WXN-618"
+    },
+    {
+     "role": "assistant",
+     "text": "Comparing the file from the 13th with the one from the 14th.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python -c \"diff_schema('obs_2026-09-13.parquet','obs_2026-09-14.parquet')\"",
+       "output": "- rh_pct: float\n+ humidity: float"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The column is still there under another name. Monday's cleanup of our internal names turned rh_pct into humidity, and the export writes whatever the table has, so it went straight out to them."
+    },
+    {
+     "role": "user",
+     "text": "they have like 20 scripts using the old name. dont make them change"
+    },
+    {
+     "role": "assistant",
+     "text": "Agreed. The export now has its own list of columns, separate from our table. rh_pct is back. humidity stays next to it as a copy until the end of December, in case somebody already switched."
+    },
+    {
+     "role": "user",
+     "text": "and test for this"
+    },
+    {
+     "role": "assistant",
+     "text": "There's a file export_schema_v3.json with names and types, and the build fails when the output differs from it. I sent new files for 14 and 15 September under the same names. Their load picked them up at 09:20 and went through. Any later rename goes through a version bump and a notice to partners first.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "pytest exports -q",
+       "output": "11 passed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wx-014",
+   "project": "/work/weathernet/alerts",
+   "started": "2026-10-06T06:55:00Z",
+   "ended": "2026-10-06T09:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "another false gale alert, brackwater this time, 4am. units again?"
+    },
+    {
+     "role": "assistant",
+     "text": "Not units. Everything around it is right, and there is one lone reading of 61.3 in between. The supply voltage dipped in the same second because the heater switched on, so it's an electrical glitch.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python alerts/explain.py --id 6204 --samples",
+       "output": "03:58:10 6.1\n03:58:20 5.8\n03:58:30 61.3\n03:58:40 6.0"
+      },
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select ts,supply_v from power where station='BRACKWATER' and ts between '03:58:20' and '03:58:40'\"",
+       "output": "03:58:20 12.6\n03:58:30 10.1\n03:58:40 12.5"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "qc is supposed to throw those out"
+    },
+    {
+     "role": "assistant",
+     "text": "It did. QC marked the sample as SPIKE. But the alert service never sees that, it listens to obs.raw, while the map, the API and the climate job all read obs.checked.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "subscribe alerts/",
+       "output": "consumer.py: subscribe('obs.raw')"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "since when"
+    },
+    {
+     "role": "assistant",
+     "text": "Since the service was split out in March. The commit says 'raw for lower latency'. The checked topic adds about four seconds."
+    },
+    {
+     "role": "user",
+     "text": "switch it, 4 seconds is nothing"
+    },
+    {
+     "role": "assistant",
+     "text": "Switched to obs.checked, and an alert needs two samples in a row above the limit. I replayed the last 90 days: three false alerts disappear, all seven real ones still go out, the slowest ten seconds later than before."
+    }
+   ]
+  },
+  {
+   "id": "wx-015",
+   "project": "/work/weathernet/qc",
+   "started": "2026-10-22T08:00:00Z",
+   "ended": "2026-10-22T11:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the lightning detector at skerrin logs strikes at about 6:40 in the morning, nearly every day. clear sky, nothing on radar. is it our software"
+    },
+    {
+     "role": "assistant",
+     "text": "Let me see if there is a pattern.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python qc/strikes.py --station SKERRIN --since 2026-09-21 --by weekday",
+       "output": "Mon 5/5  Tue 5/5  Wed 5/5  Thu 4/4  Fri 4/4\nSat 0/4  Sun 0/4\nwindow 06:35-06:50"
+      },
+      {
+       "name": "Bash",
+       "input": "python qc/strikes.py --station SKERRIN --corroborated",
+       "output": "0"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Working days only, never at the weekend, always within fifteen minutes, and no other detector hears it. Weather doesn't keep office hours. I went through the raw waveforms and the detector really receives a pulse, so our decoding isn't inventing it."
+    },
+    {
+     "role": "user",
+     "text": "so something local. theres a quarry down the road"
+    },
+    {
+     "role": "assistant",
+     "text": "Could be a big motor or a pump being switched on there. That's a guess, I have nothing to prove it."
+    },
+    {
+     "role": "user",
+     "text": "can we just hide them"
+    },
+    {
+     "role": "assistant",
+     "text": "I'd rather not mask a time window, a real storm at 06:40 would vanish too. For now I've changed nothing. The field team will borrow a spectrum recorder and leave it there for a week, and someone should ask the quarry for its start-up times. The question stays open until one of those comes back."
+    }
+   ]
+  },
+  {
+   "id": "wx-016",
+   "project": "/work/weathernet/firmware",
+   "started": "2026-11-03T09:15:00Z",
+   "ended": "2026-11-04T09:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "eleven solar stations go dark around 4 or 5 am and come back once the sun is up. since late october"
+    },
+    {
+     "role": "assistant",
+     "text": "Sounds like empty batteries. Checking voltage and what changed in October.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql obs -c \"select ts,supply_v from power where station='S22' and ts>'2026-11-03 02:00' limit 3\"",
+       "output": "02:00 11.9\n03:00 11.7\n04:20 11.4 (cutoff)"
+      },
+      {
+       "name": "Bash",
+       "input": "git log --oneline --since=2026-10-01 -- config/solar.yaml",
+       "output": "7be1d90 sample_interval_s 60 -> 10 for gust study (12 Oct)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "They hit the 11.4 V cutoff before dawn. On 12 October sample_interval_s went from 60 to 10 for the gust study, on every solar station. At that pace the radio never gets to sleep, and night use is about three times what it was. The days were still long enough until late October."
+    },
+    {
+     "role": "user",
+     "text": "the study only needs like 3 of them"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the others go back to 60. For the three study stations: 10 by day, 60 from dusk, and 60 at any time below 12.0 V."
+    },
+    {
+     "role": "user",
+     "text": "ok push it, look again tomorrow morning"
+    },
+    {
+     "role": "assistant",
+     "text": "Morning check: all eleven stayed up through the night, the lowest reached 12.1 V. The missing hours are gone for good, because the loggers were off and measured nothing.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "python fleet/nightly.py --group solar",
+       "output": "dark: 0  min_v: 12.1 (S22)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gs-001",
+   "project": "/work/studio/matchmaker",
+   "started": "2026-05-14T08:10:00Z",
+   "ended": "2026-05-14T09:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "queue times in europe went from 20s to 6+ min since last nights deploy. players are angry. na is fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking how many people the matcher can choose from there.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "mmctl pools --region eu",
+       "output": "bucket=unknown players=3108 subpools=74\nbucket=0-40ms players=0"
+      },
+      {
+       "name": "Bash",
+       "input": "git show HEAD --stat",
+       "output": "config/regions.yaml | 14 +++---"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "All 3,108 European players sit in the latency bucket 'unknown'. That bucket is cut into small groups by network provider, so everybody waits for the few dozen people in their own group."
+    },
+    {
+     "role": "user",
+     "text": "why unknown, they all have a ping"
+    },
+    {
+     "role": "assistant",
+     "text": "The client only measures a ping if we tell it what to ping. Yesterday's change added the new Baltic site and left latency_probe empty for the whole EU block, so no client there measured anything.",
+     "tools": [
+      {
+       "name": "Grep",
+       "input": "latency_probe config/regions.yaml",
+       "output": "na: probe-na.internal\neu: \"\""
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "fix forward or roll back"
+    },
+    {
+     "role": "assistant",
+     "text": "Forward, it's one line and the Baltic site is needed tonight. The probe address is set and the config reloaded. Four minutes later 3,140 players are in proper buckets and the median wait in Europe is 22 seconds. The config check now refuses a region with an empty probe, so this one can't get past review again."
+    },
+    {
+     "role": "user",
+     "text": "thx. posting an update for the players"
+    }
+   ]
+  },
+  {
+   "id": "gs-002",
+   "project": "/work/studio/build",
+   "started": "2026-06-09T07:15:00Z",
+   "ended": "2026-06-09T09:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "asset cook keeps dying on the nightly, 3 nights running. log just stops in the middle of textures"
+    },
+    {
+     "role": "assistant",
+     "text": "Reading the end of the log on the machine itself, the web view cuts it off.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "ssh agent-07 tail -1 /data/logs/nightly.log",
+       "output": "cook: write failed: No space left on device"
+      },
+      {
+       "name": "Bash",
+       "input": "ssh agent-07 'df -h /data; du -sh /data/ddc'",
+       "output": "/data 100% used\n412G /data/ddc"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "agent-07 is full, and all three failures ran there. 412 GB of it is the derived asset cache, with entries for branches we deleted months ago."
+    },
+    {
+     "role": "user",
+     "text": "dont we clean those"
+    },
+    {
+     "role": "assistant",
+     "text": "Every Sunday, on the machines in the cleanup list. agent-07 was rebuilt in April and never put back on it. The nightly prefers 07 because it's the fastest, so it always hit the full one."
+    },
+    {
+     "role": "user",
+     "text": "nuke it"
+    },
+    {
+     "role": "assistant",
+     "text": "Cleared, 431 GB free. agent-07 is back on the weekly list, and the cache drops anything not used for 14 days. The cook also checks for 80 GB of room before it starts and says so in plain words if there isn't. I re-ran the nightly and it's green in 52 minutes. That is slower than usual because the cache is cold, tomorrow should be normal.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "buildctl run nightly --agent 07",
+       "output": "#19944 passed 52m"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gs-003",
+   "project": "/work/studio/lobby",
+   "started": "2026-06-18T12:30:00Z",
+   "ended": "2026-06-18T14:45:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "people sitting in a lobby get kicked with 'connection lost' if nobody does anything. if they chat its fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at when those connections close.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "gwlog closes --since 24h | awk '{print $4,$5}' | sort | uniq -c | head -2",
+       "output": "8120 code=1006 idle=60.0s\n  31 code=1000 idle=-"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Every one of them closes exactly 60 seconds after the last message in either direction. The gateway doesn't do that, it has no idle limit. Something in front of it does."
+    },
+    {
+     "role": "user",
+     "text": "we got the new load balancer on monday"
+    },
+    {
+     "role": "assistant",
+     "text": "That's it. It drops a connection after 60 silent seconds. The old one waited 300. Our heartbeat goes out every 75 seconds, which was always enough and now comes 15 seconds late. Anyone who chats resets the clock, so they never see it.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "lbctl get lobby-front | grep idle",
+       "output": "idle_timeout: 60s"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "can we fix it without a client patch"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, the server tells the client its heartbeat interval at connect. It's 25 seconds now, and I raised the balancer to 120 so one lost heartbeat doesn't hurt. A test lobby with nobody touching anything has been open for 40 minutes. People who are connected right now keep the old interval until they rejoin."
+    }
+   ]
+  },
+  {
+   "id": "gs-004",
+   "project": "/work/studio/matchmaker",
+   "started": "2026-06-25T09:00:00Z",
+   "ended": "2026-06-25T10:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "test_party_merge fails like 1 in 15 on ci. its blocking merges all day. can we get it unstuck"
+    },
+    {
+     "role": "assistant",
+     "text": "Running it a lot, here and on a CI agent.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "pytest -k test_party_merge --count 100  # laptop",
+       "output": "100 passed"
+      },
+      {
+       "name": "Bash",
+       "input": "ci-run pytest -k test_party_merge --count 100",
+       "output": "93 passed, 7 failed\nAssertionError: expected 4 members, got 3"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "It never fails locally and 7% of the time on CI. The test sends the merge, waits 50 ms and then counts the members. On a busy agent the fourth member hasn't arrived by then. I read that as a timing problem in the test."
+    },
+    {
+     "role": "user",
+     "text": "ok whatever makes it green"
+    },
+    {
+     "role": "assistant",
+     "text": "The wait is 500 ms now and the test may retry up to three times.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "ci-run pytest -k test_party_merge --count 200",
+       "output": "200 passed"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "200 runs on CI without a failure. My conclusion is a flaky test, not a bug in the party code. I wrote that in the commit message and in STU-702, so nobody spends time on it again."
+    },
+    {
+     "role": "user",
+     "text": "legend. merging"
+    }
+   ]
+  },
+  {
+   "id": "gs-005",
+   "project": "/work/studio/patcher",
+   "started": "2026-07-09T09:20:00Z",
+   "ended": "2026-07-09T13:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "hotfix 1.15.1 is a 9 GB download. we changed two scripts. players are losing it"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking what the patch contains and how it's packed.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "patchtool stats 1.15.0 1.15.1",
+       "output": "size 9.1 GB, chunks changed 88%, codec=lz level=1"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "We pack at level 1, the fastest and weakest setting. The game grew a lot this spring and that was never revisited, so every chunk we send is bigger than it has to be."
+    },
+    {
+     "role": "user",
+     "text": "so crank it"
+    },
+    {
+     "role": "assistant",
+     "text": "I tried a few levels on the same pair of builds.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "for l in 1 5 9; do patchtool stats 1.15.0 1.15.1 --level $l; done",
+       "output": "1: 9.1 GB\n5: 7.4 GB\n9: 6.8 GB (+12 min cook)"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "9 then. still big tho"
+    },
+    {
+     "role": "assistant",
+     "text": "It is. 88% of the chunks changed, and I'd put that down to this having been a large release underneath the hotfix. My conclusion is that the weak packing level is the main reason for the size. Level 9 ships with 1.15.2, and it costs us twelve more minutes per cook. If the next small fix is still in the gigabytes, we should look again."
+    }
+   ]
+  },
+  {
+   "id": "gs-006",
+   "project": "/work/studio/build",
+   "started": "2026-07-15T10:00:00Z",
+   "ended": "2026-07-15T11:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "crash reports from 1.15.2 are all hex addresses, no function names. build 20871. 1.15.1 was fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the symbol files for that build never got to the crash server. Checking.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "crashctl symbols --build 20871",
+       "output": "none"
+      },
+      {
+       "name": "Bash",
+       "input": "grep -A2 upload_symbols ci/release.yml",
+       "output": "upload_symbols:\n  only: branch =~ /^release\\//"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The upload step only runs for release branches. 1.15.2 was the first one built from a tag instead, so the step was skipped, and a skipped step shows green."
+    },
+    {
+     "role": "user",
+     "text": "are the files gone?"
+    },
+    {
+     "role": "assistant",
+     "text": "No, luck was on our side. The workspace is still on agent-09 because nothing has been built there since Monday.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "crashctl upload --build 20871 agent-09:/data/ws/20871/sym",
+       "output": "uploaded 214 files"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "can the old reports be fixed too"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, I ran the 3,480 reports from 20871 through again and they have function names now. The top one is a null pointer in the inventory screen, 41% of all. The step runs for tags as well now, and a release fails if the crash server has no symbols for its build number. Symbol files are also kept with the build for 90 days, so we won't depend on a workspace that happens to survive."
+    }
+   ]
+  },
+  {
+   "id": "gs-007",
+   "project": "/work/studio/lobby",
+   "started": "2026-07-23T11:10:00Z",
+   "ended": "2026-07-23T14:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "lobby 'connection lost' kicks are back. happens even when ppl are chatting so its not the idle thing"
+    },
+    {
+     "role": "assistant",
+     "text": "Different pattern in the same log. Every kick comes exactly 15 minutes after joining, busy or not, with close code 4401. That code is ours, it means the session token is no longer valid.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "gwlog closes --since 24h --fields code,age | sort | uniq -c | head -2",
+       "output": "5214 code=4401 age=900s\n  40 code=1000 age=-"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "tokens refresh tho"
+    },
+    {
+     "role": "assistant",
+     "text": "For web requests they do. The client gets a new one but never hands it to the open socket. Until Tuesday nobody cared, the gateway only looked at the token when you joined. The 21 July release checks it on every message, and tokens live for 15 minutes."
+    },
+    {
+     "role": "user",
+     "text": "make them last longer?"
+    },
+    {
+     "role": "assistant",
+     "text": "That would hide it, and security picked 15 minutes on purpose. I added an auth.refresh message instead: at 12 minutes the gateway asks for a new token and swaps it without closing. Clients before 1.16 don't know that message, so they get two hours before the check applies.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "gwlog closes --since 3h --code 4401 --active | wc -l",
+       "output": "0"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "ok ship"
+    },
+    {
+     "role": "assistant",
+     "text": "It's on all gateways, and no active player got a 4401 in the last three hours. Once 1.16 is out and most people have it, the two-hour exception should go. I opened STU-774 for that."
+    }
+   ]
+  },
+  {
+   "id": "gs-008",
+   "project": "/work/studio/matchmaker",
+   "started": "2026-08-06T10:15:00Z",
+   "ended": "2026-08-06T14:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "support has ~30 tickets of a friend vanishing when two groups join up. party shows 3 of 4. reminds me of that test we put retries on"
+    },
+    {
+     "role": "assistant",
+     "text": "Taking the retry off to see what the test really says.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "ci-run pytest -k test_party_merge --count 100 --no-retry",
+       "output": "95 passed, 5 failed\nexpected 4 members, got 3"
+      },
+      {
+       "name": "Read",
+       "input": "party/store.py",
+       "output": "members = db.get(party)\nmembers += joining\ndb.put(party, members)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "It's the same failure, and waiting longer doesn't cure it. merge_parties() reads the member list, adds to it and writes it back. When two people accept in the same instant, the second write replaces the first and one friend is gone. The test was right the whole time. My 25 June reading, a flaky test on a slow agent, was wrong, and the retry hid a real bug for six weeks."
+    },
+    {
+     "role": "user",
+     "text": "oof. fix it and put the test back how it was"
+    },
+    {
+     "role": "assistant",
+     "text": "The write now carries a version number and is repeated when somebody else got in between. The retry and the 500 ms wait are out of test_party_merge, and it runs eight accepts in parallel.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "ci-run pytest -k test_party_merge --count 2000",
+       "output": "2000 passed"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "live?"
+    },
+    {
+     "role": "assistant",
+     "text": "Since 14:10. Before, 0.6% of merged parties ended up a member short, and since then none. I reopened STU-702 with the real cause, and support has a text for the 30 tickets. Please don't put a retry on this test again."
+    }
+   ]
+  },
+  {
+   "id": "gs-009",
+   "project": "/work/studio/build",
+   "started": "2026-08-18T07:05:00Z",
+   "ended": "2026-08-18T09:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "asset cook dying on the nightly again, stops in the middle of textures like in june. disk full again??"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking disk first.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "for a in 03 07 09; do ssh agent-$a df -h /data | tail -1; done",
+       "output": "38% used\n41% used\n36% used"
+      },
+      {
+       "name": "Bash",
+       "input": "ssh agent-03 dmesg | tail -1",
+       "output": "Out of memory: Killed process 8841 (texcook)"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Plenty of room this time. The operating system killed the cook because the machine ran out of memory, exit code 137. It hit three different agents in four nights, so it isn't one bad machine either."
+    },
+    {
+     "role": "user",
+     "text": "it ran ok last week"
+    },
+    {
+     "role": "assistant",
+     "text": "On Friday somebody raised texcook.workers from 8 to 32 to make it quicker. Each worker holds a full 8K texture set, about 3 GB. Thirty-two of them want 96 GB and the agents have 64.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "git log -1 --format='%an %s' -- build/cook.toml",
+       "output": "tools-team  speed up cook: texcook.workers 8 -> 32"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "what can we afford"
+    },
+    {
+     "role": "assistant",
+     "text": "16, about 48 GB at the peak. I made the default follow the memory of the machine instead of a fixed number, so a bigger agent uses more by itself. I re-ran the nightly with 16 and it passed in 37 minutes, against 52 with 8 workers. So they still get most of the speed they wanted."
+    },
+    {
+     "role": "user",
+     "text": "nice, ill tell tools"
+    }
+   ]
+  },
+  {
+   "id": "gs-010",
+   "project": "/work/studio/patcher",
+   "started": "2026-08-25T08:45:00Z",
+   "ended": "2026-08-25T13:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "1.15.4 is 7 GB for a one line fix. compression level clearly wasnt it"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the question is why the chunks change at all. I built the same commit twice and compared the results.\n\nSame source, nothing changed, and 86% of the chunks differ. The pak files never come out the same way twice, so every patch is close to a full download however small the fix is.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "buildctl cook --rev 9c1e2d --out a; buildctl cook --rev 9c1e2d --out b; patchtool stats a b",
+       "output": "chunks changed 86%"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "why"
+    },
+    {
+     "role": "assistant",
+     "text": "Two reasons. Files go into the pak in whatever order the disk lists them, and that differs per agent. And each entry carries the time it was built.",
+     "tools": [
+      {
+       "name": "Read",
+       "input": "pakwriter/write.py",
+       "output": "for f in os.listdir(src):\n    pak.add(f, mtime=now())"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "so july was wrong"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes. Going to level 9 made the symptom a bit smaller and cost twelve minutes per cook. pakwriter now sorts by path and writes a fixed time. The same commit gives identical files, and the one-line fix is 14 MB. I put the level back to 1.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "patchtool stats a b; patchtool stats 1.15.4 1.15.5-rc1",
+       "output": "chunks changed 0%\nsize 14 MB"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "lovely"
+    },
+    {
+     "role": "assistant",
+     "text": "One warning: 1.15.5 itself will be big once more, since every file moves to its sorted place. The small patches start after that one. Community should say so beforehand."
+    }
+   ]
+  },
+  {
+   "id": "gs-011",
+   "project": "/work/studio/matchmaker",
+   "started": "2026-09-03T16:20:00Z",
+   "ended": "2026-09-03T17:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "queue times went nuts again, 6+ min median, this time every region. season 4 started this morning. is it the region config again"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking the May problem first.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "mmctl pools --all | grep unknown",
+       "output": "eu unknown 0.4%\nna unknown 0.3%\nsa unknown 0.6%"
+      },
+      {
+       "name": "Bash",
+       "input": "mmctl explain --ticket 99a1",
+       "output": "candidates=2870 allowed_by_skill=3 window=+-50 age=212s"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "Not the regions. Everyone has a ping, and the pools are bigger than usual. The matcher has 2,870 people to pick from for this player and the skill rule allows three. After 212 seconds the window is still at plus or minus 50, which is where it starts."
+    },
+    {
+     "role": "user",
+     "text": "shouldnt it open up over time"
+    },
+    {
+     "role": "assistant",
+     "text": "Every 30 seconds, yes. In season4.yaml it says widen_every_s: 300. Season 3 had 30. It looks like one zero too many.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "diff season3.yaml season4.yaml | grep widen",
+       "output": "< widen_every_s: 30\n> widen_every_s: 300"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "ouch. and the rating reset makes it worse i guess"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, the reset spreads people out, so fewer start close to each other. I set widen_every_s to 30 and reloaded without a restart. The median is 41 seconds after ten minutes and still falling. Values above 60 fail validation from now on. Ratings weren't touched, so nobody lost any points over this."
+    }
+   ]
+  },
+  {
+   "id": "gs-012",
+   "project": "/work/studio/leaderboard",
+   "started": "2026-09-10T13:05:00Z",
+   "ended": "2026-09-10T14:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the top 100 has ppl from season 3 mixed in with season 4. first 25 are old, the rest is new. some of them didnt even play this season"
+    },
+    {
+     "role": "assistant",
+     "text": "25 is one page. So page one is old and the others are fresh. That smells like a cache.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "redis-cli --scan --pattern 'lb:*' | head -3",
+       "output": "lb:top:eu:p1\nlb:top:eu:p3\nlb:top:na:p1"
+      },
+      {
+       "name": "Bash",
+       "input": "redis-cli ttl lb:top:eu:p1",
+       "output": "511200"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "The key has the region and the page number but no season. Page one is read all day long, and each read renews its seven-day lifetime, so it never expires. Page three gets looked at rarely, fell out and was filled again with season 4."
+    },
+    {
+     "role": "user",
+     "text": "just clear it for now"
+    },
+    {
+     "role": "assistant",
+     "text": "Cleared, page one is right in every region. The season is part of the key from now on, so a new season starts with an empty cache by itself. Reads don't renew the lifetime any more, and I brought it down to ten minutes.",
+     "tools": [
+      {
+       "name": "Edit",
+       "input": "leaderboard/cache.py",
+       "output": "key = f'lb:{season}:top:{region}:p{page}'; ttl=600"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "did anyone get a wrong reward?"
+    },
+    {
+     "role": "assistant",
+     "text": "No. Rewards are worked out from the match table and not from this cache. I compared the season 3 reward list with the table and the two agree."
+    }
+   ]
+  },
+  {
+   "id": "gs-013",
+   "project": "/work/studio/fleet",
+   "started": "2026-10-01T09:10:00Z",
+   "ended": "2026-10-01T13:00:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "matches getting cut off in the middle, the server just goes away. mostly late evening. no crash dumps"
+    },
+    {
+     "role": "assistant",
+     "text": "No dump fits a server that was told to stop, so I looked at what the autoscaler did last night. Late in the evening the player count drops and it removes servers. The policy says to take the oldest first, and nobody ever taught it to look whether a match is running. ds-311 had eight people in it.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "fleetctl events --since 24h --type scale_in | tail -2",
+       "output": "22:41 terminate ds-311 reason=scale_in players=8\n22:41 terminate ds-298 reason=scale_in players=10"
+      },
+      {
+       "name": "Bash",
+       "input": "fleetctl policy show",
+       "output": "scale_in_policy: oldest"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "how many matches is that"
+    },
+    {
+     "role": "assistant",
+     "text": "1.9% of the matches between 21:00 and midnight over the last month. In the daytime almost none, the fleet is growing then."
+    },
+    {
+     "role": "user",
+     "text": "ok make it wait"
+    },
+    {
+     "role": "assistant",
+     "text": "A server now reports itself busy while it hosts a match. When it's picked for removal it takes no new match and stops after the current one ends, or after 45 minutes at the latest. Empty ones go first. I scaled down by twenty servers on staging with matches running and none was cut.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "fleetctl policy show",
+       "output": "scale_in_policy: idle_first\ndrain_max: 45m"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "roll it out before the weekend pls"
+    },
+    {
+     "role": "assistant",
+     "text": "It's on all regions since 12:40. I'll have the numbers from tonight in the channel tomorrow."
+    }
+   ]
+  },
+  {
+   "id": "gs-014",
+   "project": "/work/studio/launcher",
+   "started": "2026-10-20T08:30:00Z",
+   "ended": "2026-10-20T10:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "launcher build fails at the signing step on the new agent-12, SIGN-2148. same job on agent-09 is fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Same job and same certificate, so I'm comparing the two machines.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "signctl verify --verbose  # agent-12",
+       "output": "SIGN-2148 certificate chain incomplete: issuer not found"
+      },
+      {
+       "name": "Bash",
+       "input": "for a in 09 12; do ssh agent-$a signctl certs --count; done",
+       "output": "3\n2"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "text": "agent-12 has our certificate and the root, but not the intermediate one that links them. On the old machines somebody installed it by hand in 2024, and it never made it into the agent image."
+    },
+    {
+     "role": "user",
+     "text": "can u just copy it over"
+    },
+    {
+     "role": "assistant",
+     "text": "I did, so today's launcher build could go out, and it's signed and verified. I also put it in the agent image, because the next new machine would fail in the same way."
+    },
+    {
+     "role": "user",
+     "text": "anything else that was done by hand on those"
+    },
+    {
+     "role": "assistant",
+     "text": "I compared the installed packages and settings of 09 and 12. Two small differences, a font and an old debugger, and neither matters for builds. One thing I noticed on the way: the signing certificate itself runs out on 14 February 2027. Getting a new one took three weeks last time, so I opened STU-911 to start on it in early January."
+    }
+   ]
+  },
+  {
+   "id": "gs-015",
+   "project": "/work/studio/telemetry",
+   "started": "2026-10-27T09:25:00Z",
+   "ended": "2026-10-27T12:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "data folks say about 12% of matches have a start event but no end event. are servers crashing or are we losing data"
+    },
+    {
+     "role": "assistant",
+     "text": "If servers crashed I'd expect crash reports to match, and there are far too few. We lose them at the door. The schema says a match_end event must name a most valuable player. When a match ends in a draw or one side gives up there is none, so the field is empty and the whole event is refused.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "psql tele -c \"select event,reason,count(*) from events_rejected where day>='2026-10-13' group by 1,2\"",
+       "output": "match_end | mvp_id: null not allowed | 61400"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "since when"
+    },
+    {
+     "role": "assistant",
+     "text": "Since 13 October, when schema version 11 made that field required. Before that an empty one was accepted."
+    },
+    {
+     "role": "user",
+     "text": "can we get them back"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, refused events are kept for 30 days in events_rejected. Version 12 allows the field to be empty, and I sent all 61,400 through again. Matches without an end are down to 0.3%, which is about what real crashes give.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "telectl replay --event match_end --from 2026-10-13",
+       "output": "replayed 61400, accepted 61400"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "tell data that reports for those 2 weeks need a rerun"
+    },
+    {
+     "role": "assistant",
+     "text": "Done, with the date range. Their win rate charts will move a little, because draws were missing entirely. I also added an alert for when more than 1% of any event type is refused."
+    }
+   ]
+  },
+  {
+   "id": "gs-016",
+   "project": "/work/studio/server",
+   "started": "2026-11-11T09:00:00Z",
+   "ended": "2026-11-11T16:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "linux dedicated servers freeze for like half a sec every ten min or so. the windows ones dont. players call it 'the hiccup'. STU-938"
+    },
+    {
+     "role": "assistant",
+     "text": "I measured it on a test server with bots. Very regular, every ten minutes, so I looked for things that run on that rhythm. Log rotation does, so I switched it off.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "tickstat ds-test-4 --over 100ms --since 2h",
+       "output": "12 hitches, 430-610 ms, spacing 9m58s-10m03s"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "and"
+    },
+    {
+     "role": "assistant",
+     "text": "It made no difference. Then I turned off the autosave, and pinned the processor to a fixed speed. Still there. The game's own memory cleanup runs at other moments, so that's out as well.",
+     "tools": [
+      {
+       "name": "Bash",
+       "input": "tickstat ds-test-4 --over 100ms --since 1h",
+       "output": "6 hitches, 440-590 ms"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "text": "is it the machine or us"
+    },
+    {
+     "role": "assistant",
+     "text": "I ran an empty busy-loop program next to the server, and it stalls at the same moments. So the pause seems to come from below our code, the host or the kernel. What it is I don't know yet."
+    },
+    {
+     "role": "user",
+     "text": "ok park it, i need u on the event build"
+    },
+    {
+     "role": "assistant",
+     "text": "Parked, not solved. STU-938 lists what I ruled out: log rotation, autosave, processor speed and memory cleanup. Next step would be a kernel trace across one of the pauses, and the same test on a different host type. The script for the test is tools/hitchwatch.py."
+    }
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "q001",
+   "text": "system ignores the check in becuase it thinks the book got there before it left. seen that before?",
+   "asked_at": "2026-11-16T16:27:00Z",
+   "gold": [
+    "lib-012"
+   ],
+   "kind": "near_duplicate",
+   "why": "The arrival-before-dispatch guard only bit in the desk PC clock session."
+  },
+  {
+   "id": "q002",
+   "text": "overnight lows are sometimes dated wrong here too, not just offshore. known?",
+   "asked_at": "2026-11-04T09:08:00Z",
+   "gold": [
+    "wx-002"
+   ],
+   "kind": "symptom",
+   "why": "The same session found mainland minimums filed on the wrong date."
+  },
+  {
+   "id": "q003",
+   "text": "broker got restarted and now precip is too high for those hours",
+   "asked_at": "2026-11-27T07:58:00Z",
+   "gold": [
+    "wx-012"
+   ],
+   "kind": "near_duplicate",
+   "why": "The redelivered backlog was counted twice."
+  },
+  {
+   "id": "q004",
+   "text": "lots of games in our data begin but never finsh",
+   "asked_at": "2026-12-15T07:49:00Z",
+   "gold": [
+    "gs-015"
+   ],
+   "kind": "symptom",
+   "why": "match_end events without an MVP were refused by the schema."
+  },
+  {
+   "id": "q005",
+   "text": "the islands peak temps are all dated a day late",
+   "asked_at": "2026-05-28T17:37:00Z",
+   "gold": [
+    "wx-002"
+   ],
+   "kind": "symptom",
+   "why": "The climate job cut days at midnight UTC for every station."
+  },
+  {
+   "id": "q006",
+   "text": "should CACHE_TTL be 300 or 60",
+   "asked_at": "2026-07-02T12:54:00Z",
+   "gold": [
+    "wx-006"
+   ],
+   "kind": "superseded",
+   "why": "The later session put it back to 60 and says why."
+  },
+  {
+   "id": "q007",
+   "text": "close code 4409 on the gateway, what is that",
+   "asked_at": "2026-08-21T17:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Only 4401, 1006 and 1000 appear in the sessions."
+  },
+  {
+   "id": "q008",
+   "text": "wind direction at ollen fell is off by 180",
+   "asked_at": "2026-07-16T14:26:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Sessions cover gust speed units, not direction."
+  },
+  {
+   "id": "q009",
+   "text": "what happens to the station id when a station is moved to a new spot",
+   "asked_at": "2026-09-08T16:16:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about relocating a station."
+  },
+  {
+   "id": "q010",
+   "text": "public page had a fake downpour on every station one afternoon, how come",
+   "asked_at": "2026-11-27T17:37:00Z",
+   "gold": [
+    "wx-012"
+   ],
+   "kind": "near_duplicate",
+   "why": "All stations for a few hours is the broker redelivery, not the tip size."
+  },
+  {
+   "id": "q011",
+   "text": "how long do we wait before cancelling an interlibary request nobody answers",
+   "asked_at": "2026-07-07T09:18:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The interlibrary session is about rejected ISBNs only."
+  },
+  {
+   "id": "q012",
+   "text": "new books not findable for the public and the thing that feeds search keeps restarting",
+   "asked_at": "2026-08-26T12:42:00Z",
+   "gold": [
+    "lib-002"
+   ],
+   "kind": "near_duplicate",
+   "why": "A restarting indexer is the undecodable record case, not the alias case."
+  },
+  {
+   "id": "q013",
+   "text": "branch tallies for september are higher than ours. did we find the whole gap or only part of it",
+   "asked_at": "2026-11-02T16:37:00Z",
+   "gold": [
+    "lib-016"
+   ],
+   "kind": "symptom",
+   "why": "640 explained by late uploads, 1,671 still open."
+  },
+  {
+   "id": "q014",
+   "text": "leaderboard shows negative scores for some players",
+   "asked_at": "2026-07-27T14:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The leaderboard session is about old names in a cache."
+  },
+  {
+   "id": "q015",
+   "text": "texcook.workers, how high can i go on a 128 gb box",
+   "asked_at": "2026-10-01T07:55:00Z",
+   "gold": [
+    "gs-009"
+   ],
+   "kind": "identifier",
+   "why": "About 3 GB per worker, and the default now follows the memory."
+  },
+  {
+   "id": "q016",
+   "text": "lobby drops began the week the balancer was swapped, what did we change",
+   "asked_at": "2026-12-01T16:49:00Z",
+   "gold": [
+    "gs-003"
+   ],
+   "kind": "near_duplicate",
+   "why": "The balancer swap belongs to the idle case; the token case followed a release."
+  },
+  {
+   "id": "q017",
+   "text": "test_party_merge went red once, can i just add a retry",
+   "asked_at": "2026-10-21T12:53:00Z",
+   "gold": [
+    "gs-008"
+   ],
+   "kind": "superseded",
+   "why": "The later session removed the retry and asks not to add one again."
+  },
+  {
+   "id": "q018",
+   "text": "what level should paks be packed at, 1 or 9",
+   "asked_at": "2026-09-18T14:35:00Z",
+   "gold": [
+    "gs-010"
+   ],
+   "kind": "superseded",
+   "why": "The later session put the level back to 1 and says why."
+  },
+  {
+   "id": "q019",
+   "text": "scan log says NO_TRANSFER for a whole branch, what does that mean",
+   "asked_at": "2026-12-09T15:46:00Z",
+   "gold": [
+    "lib-003"
+   ],
+   "kind": "identifier",
+   "why": "The result code is explained here: no transfer row because the import skipped the line."
+  },
+  {
+   "id": "q020",
+   "text": "tons of people online in all regions but the matcher thinks almost nobody fits together",
+   "asked_at": "2026-09-15T08:54:00Z",
+   "gold": [
+    "gs-011"
+   ],
+   "kind": "near_duplicate",
+   "why": "Big pools with a tight skill window is the widening case, not the region case."
+  },
+  {
+   "id": "q021",
+   "text": "everybody got mailed double after we practised switching servers, did we write down what to do next time",
+   "asked_at": "2026-12-07T16:05:00Z",
+   "gold": [
+    "lib-006"
+   ],
+   "kind": "near_duplicate",
+   "why": "The failover drill left two primaries; the runbook got a demote step."
+  },
+  {
+   "id": "q022",
+   "text": "why is evry download huge for tiny fixes, whats the real cause",
+   "asked_at": "2026-11-18T13:31:00Z",
+   "gold": [
+    "gs-010"
+   ],
+   "kind": "superseded",
+   "why": "The later session found builds that never come out the same and withdrew the packing level reason."
+  },
+  {
+   "id": "q023",
+   "text": "anyone remember what happened with 20871",
+   "asked_at": "2026-08-27T08:56:00Z",
+   "gold": [
+    "gs-006"
+   ],
+   "kind": "identifier",
+   "why": "The build number belongs to the release without symbols."
+  },
+  {
+   "id": "q024",
+   "text": "one builder kept filling up with lefovers from old branches",
+   "asked_at": "2026-09-04T14:44:00Z",
+   "gold": [
+    "gs-002"
+   ],
+   "kind": "symptom",
+   "why": "The derived cache on one agent was missing from the weekly cleanup."
+  },
+  {
+   "id": "q025",
+   "text": "whats LIB-1377 about",
+   "asked_at": "2026-09-08T10:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "That ticket number appears in no session."
+  },
+  {
+   "id": "q026",
+   "text": "thrown out of the lobby after a quarter of an hour even while talking",
+   "asked_at": "2026-08-14T09:43:00Z",
+   "gold": [
+    "gs-007"
+   ],
+   "kind": "near_duplicate",
+   "why": "15 minutes regardless of activity is the token case, not the idle limit."
+  },
+  {
+   "id": "q027",
+   "text": "e-copies dont free up when peoples time is over",
+   "asked_at": "2026-12-02T15:28:00Z",
+   "gold": [
+    "lib-015"
+   ],
+   "kind": "symptom",
+   "why": "Loans that lapsed on their own never gave their licence back to the counter."
+  },
+  {
+   "id": "q028",
+   "text": "long waits everywhere right after a new season opens",
+   "asked_at": "2026-09-22T12:09:00Z",
+   "gold": [
+    "gs-011"
+   ],
+   "kind": "near_duplicate",
+   "why": "All regions at season start is the widening interval, not the probe."
+  },
+  {
+   "id": "q029",
+   "text": "hilltop sites missing random hours of temprature but their own memory has it all",
+   "asked_at": "2026-08-19T17:37:00Z",
+   "gold": [
+    "wx-001"
+   ],
+   "kind": "near_duplicate",
+   "why": "Random gaps on the ridge are the shared id; the coast lost evening hours to the watermark."
+  },
+  {
+   "id": "q030",
+   "text": "will importing readings from the spring set off storm warnings now",
+   "asked_at": "2026-07-14T13:22:00Z",
+   "gold": [
+    "wx-004"
+   ],
+   "kind": "symptom",
+   "why": "The alert consumer is paused first for exactly that reason."
+  },
+  {
+   "id": "q031",
+   "text": "rh_pct and humidity are both in the export, which one is going away",
+   "asked_at": "2026-12-17T12:27:00Z",
+   "gold": [
+    "wx-013"
+   ],
+   "kind": "identifier",
+   "why": "The session says humidity stays only until the end of December."
+  },
+  {
+   "id": "q032",
+   "text": "anything new on WXN-702?",
+   "asked_at": "2026-08-19T15:53:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "That ticket number appears in no session."
+  },
+  {
+   "id": "q033",
+   "text": "three stations show zero rain although it poured",
+   "asked_at": "2026-07-22T10:57:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Rain sessions are about totals that are too high."
+  },
+  {
+   "id": "q034",
+   "text": "kiosk screen freezes on the language page",
+   "asked_at": "2026-08-04T08:07:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Kiosk sessions are only about reading tags."
+  },
+  {
+   "id": "q035",
+   "text": "combined a ladys two cards and everything she bookmarked disapeared",
+   "asked_at": "2026-09-08T07:04:00Z",
+   "gold": [
+    "lib-011"
+   ],
+   "kind": "symptom",
+   "why": "The account merge deleted reading lists through a cascade; lists were restored."
+  },
+  {
+   "id": "q036",
+   "text": "new rain gauges read exactly twice what the ones nearby do",
+   "asked_at": "2026-09-15T17:09:00Z",
+   "gold": [
+    "wx-005"
+   ],
+   "kind": "near_duplicate",
+   "why": "Only the upgraded gauges are off, which is the tip size setting, not the redelivery."
+  },
+  {
+   "id": "q037",
+   "text": "couple of newly added sites dont show on the website but the table has them",
+   "asked_at": "2026-09-04T10:26:00Z",
+   "gold": [
+    "wx-009"
+   ],
+   "kind": "symptom",
+   "why": "Swapped coordinates put five stations outside the map area, which were dropped silently."
+  },
+  {
+   "id": "q038",
+   "text": "someone who hasnt touched the game since the reset is still in the ranking",
+   "asked_at": "2026-10-16T14:46:00Z",
+   "gold": [
+    "gs-012"
+   ],
+   "kind": "symptom",
+   "why": "Page one was served from a cache without the season in its key."
+  },
+  {
+   "id": "q039",
+   "text": "panels dont keep up overnight since we started taking readings faster",
+   "asked_at": "2026-11-05T14:02:00Z",
+   "gold": [
+    "wx-016"
+   ],
+   "kind": "symptom",
+   "why": "The 10 second interval tripled the night use."
+  },
+  {
+   "id": "q040",
+   "text": "slip printer at northgate jams all the time",
+   "asked_at": "2026-07-03T17:46:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The slip session is about missing characters, not paper jams."
+  },
+  {
+   "id": "q041",
+   "text": "europe waiting forever for a match while america is fine",
+   "asked_at": "2026-11-10T11:19:00Z",
+   "gold": [
+    "gs-001"
+   ],
+   "kind": "near_duplicate",
+   "why": "One region only is the empty latency probe; the other case hit every region."
+  },
+  {
+   "id": "q042",
+   "text": "meeting room booking shows the wrong opening hours",
+   "asked_at": "2026-12-16T14:56:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about room booking."
+  },
+  {
+   "id": "q043",
+   "text": "freshly replaced wind sensor is about twice the neighbours all day long and we warned people",
+   "asked_at": "2026-11-03T13:16:00Z",
+   "gold": [
+    "wx-007"
+   ],
+   "kind": "near_duplicate",
+   "why": "A constant factor all day is knots read as metres per second, not a spike."
+  },
+  {
+   "id": "q044",
+   "text": "one guy goes missing when two squads combine, wasnt that just a flaky test",
+   "asked_at": "2026-10-16T14:07:00Z",
+   "gold": [
+    "gs-008"
+   ],
+   "kind": "superseded",
+   "why": "The later session found a lost write and withdrew the flaky test reading."
+  },
+  {
+   "id": "q045",
+   "text": "contractor sent another sheet with new sites. what was wrong with the positions last time",
+   "asked_at": "2026-09-17T16:05:00Z",
+   "gold": [
+    "wx-009"
+   ],
+   "kind": "symptom",
+   "why": "The contractor's sheet had latitude and longitude the other way round."
+  },
+  {
+   "id": "q046",
+   "text": "can i change the format on obs.raw or does alerts still read it",
+   "asked_at": "2026-11-16T10:39:00Z",
+   "gold": [
+    "wx-014"
+   ],
+   "kind": "identifier",
+   "why": "The session moved alerts from obs.raw to obs.checked."
+  },
+  {
+   "id": "q047",
+   "text": "crash dumps from the july release are just numbers, how do i get readable stacks",
+   "asked_at": "2026-10-05T16:41:00Z",
+   "gold": [
+    "gs-006"
+   ],
+   "kind": "symptom",
+   "why": "Symbols were never uploaded for that build; the session uploads and reprocesses."
+  },
+  {
+   "id": "q048",
+   "text": "pressure jumps whenever someone opens the hut door",
+   "asked_at": "2026-11-09T17:43:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about pressure."
+  },
+  {
+   "id": "q049",
+   "text": "three of the mountain loggers keep throwing each other off the broker",
+   "asked_at": "2026-12-02T16:10:00Z",
+   "gold": [
+    "wx-001"
+   ],
+   "kind": "symptom",
+   "why": "Three ridge loggers shared one client id."
+  },
+  {
+   "id": "q050",
+   "text": "mm_per_tip in gauges.yaml, whats the right value for the new model",
+   "asked_at": "2026-10-19T16:51:00Z",
+   "gold": [
+    "wx-005"
+   ],
+   "kind": "identifier",
+   "why": "0.1 for the new bucket, set in this session."
+  },
+  {
+   "id": "q051",
+   "text": "desk printer cant do chinese names, do we need a different one",
+   "asked_at": "2026-10-26T09:02:00Z",
+   "gold": [
+    "lib-014"
+   ],
+   "kind": "symptom",
+   "why": "The session shows the printer is not at fault; fonts were missing in the renderer."
+  },
+  {
+   "id": "q052",
+   "text": "whats climate_daily_utc, can i drop it",
+   "asked_at": "2026-06-01T10:24:00Z",
+   "gold": [
+    "wx-002"
+   ],
+   "kind": "identifier",
+   "why": "The old table was kept because the annual report quoted it."
+  },
+  {
+   "id": "q053",
+   "text": "did we ever prove what sets off skerrin? the quarry?",
+   "asked_at": "2026-12-15T14:34:00Z",
+   "gold": [
+    "wx-015"
+   ],
+   "kind": "symptom",
+   "why": "The session ends open, the quarry was only a guess."
+  },
+  {
+   "id": "q054",
+   "text": "party leader cant invite anybody after one person leaves",
+   "asked_at": "2026-07-27T15:27:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Party sessions are about members lost in a merge."
+  },
+  {
+   "id": "q055",
+   "text": "half second freeze on the linux boxes, did we get to the bottom of it",
+   "asked_at": "2026-11-20T09:23:00Z",
+   "gold": [
+    "gs-016"
+   ],
+   "kind": "symptom",
+   "why": "The only session on the ten-minute freeze, parked unsolved."
+  },
+  {
+   "id": "q056",
+   "text": "is 60 ok for widen_every_s",
+   "asked_at": "2026-09-07T07:34:00Z",
+   "gold": [
+    "gs-011"
+   ],
+   "kind": "identifier",
+   "why": "The session added the limit: above 60 fails validation."
+  },
+  {
+   "id": "q057",
+   "text": "nightly gives up halfway through the textures but only ever on the same agent",
+   "asked_at": "2026-11-05T10:33:00Z",
+   "gold": [
+    "gs-002"
+   ],
+   "kind": "near_duplicate",
+   "why": "One agent every time is the full disk case; the memory case hit several."
+  },
+  {
+   "id": "q058",
+   "text": "voice chat cuts out in the lobby",
+   "asked_at": "2026-11-05T16:40:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Lobby sessions are about closed connections, none about voice."
+  },
+  {
+   "id": "q059",
+   "text": "fresh build machine cant sign the launcher, older ones can",
+   "asked_at": "2026-12-04T07:13:00Z",
+   "gold": [
+    "gs-014"
+   ],
+   "kind": "symptom",
+   "why": "The new agent lacked the intermediate certificate."
+  },
+  {
+   "id": "q060",
+   "text": "texture step gets killed on several machines, disks are half empty",
+   "asked_at": "2026-11-19T07:05:00Z",
+   "gold": [
+    "gs-009"
+   ],
+   "kind": "near_duplicate",
+   "why": "Several machines with free disk is the memory case, not the full disk."
+  },
+  {
+   "id": "q061",
+   "text": "map data endpoint crawls first thing in the morning, what was actually behind it",
+   "asked_at": "2026-07-27T16:09:00Z",
+   "gold": [
+    "wx-006"
+   ],
+   "kind": "superseded",
+   "why": "The later session found one query per station and withdrew the short TTL conclusion."
+  },
+  {
+   "id": "q062",
+   "text": "a bunch of sites go quiet before sunrise and wake up later in the morning",
+   "asked_at": "2026-12-04T17:46:00Z",
+   "gold": [
+    "wx-016"
+   ],
+   "kind": "symptom",
+   "why": "Solar stations hit the voltage cutoff before dawn."
+  },
+  {
+   "id": "q063",
+   "text": "can you renew a loan if somebody else has a hold on the book",
+   "asked_at": "2026-07-13T14:41:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Renewal sessions are about timeouts, not about the rules for renewing."
+  },
+  {
+   "id": "q064",
+   "text": "server vanishes in the middle of a round, mostly at night",
+   "asked_at": "2026-10-02T09:55:00Z",
+   "gold": [
+    "gs-013"
+   ],
+   "kind": "symptom",
+   "why": "The autoscaler removed servers that were hosting matches."
+  },
+  {
+   "id": "q065",
+   "text": "crash rate is up for players with little memory",
+   "asked_at": "2026-07-30T07:27:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about player machines running short of memory."
+  },
+  {
+   "id": "q066",
+   "text": "kids corner checkout not seeing every book in a stack, what was it in the end",
+   "asked_at": "2026-09-28T09:36:00Z",
+   "gold": [
+    "lib-009"
+   ],
+   "kind": "superseded",
+   "why": "The later session found the steel shelf and withdrew the firmware conclusion."
+  },
+  {
+   "id": "q067",
+   "text": "broker disk is filling up, how long do we keep messages there",
+   "asked_at": "2026-10-26T08:48:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about broker storage or retention."
+  },
+  {
+   "id": "q068",
+   "text": "was it idx_loans_patron_due that fixed the renew timeouts in the end?",
+   "asked_at": "2026-06-02T08:48:00Z",
+   "gold": [
+    "lib-004"
+   ],
+   "kind": "superseded",
+   "why": "The later session says the index did not fix it; the job's locks were the cause."
+  },
+  {
+   "id": "q069",
+   "text": "WXN-533, was it really an old sensor?",
+   "asked_at": "2026-11-04T17:30:00Z",
+   "gold": [
+    "wx-010"
+   ],
+   "kind": "superseded",
+   "why": "The later session corrected the ticket: not the sensor's age."
+  },
+  {
+   "id": "q070",
+   "text": "ebook waitlist position jumps around after we add licences",
+   "asked_at": "2026-07-07T10:32:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The ebook session is about the free-licence counter, not waitlists."
+  },
+  {
+   "id": "q071",
+   "text": "whats close code 4401",
+   "asked_at": "2026-09-11T08:37:00Z",
+   "gold": [
+    "gs-007"
+   ],
+   "kind": "identifier",
+   "why": "The session explains it: session token no longer valid."
+  },
+  {
+   "id": "q072",
+   "text": "thunder detector goes off on work mornings with blue skies",
+   "asked_at": "2026-12-16T10:31:00Z",
+   "gold": [
+    "wx-015"
+   ],
+   "kind": "symptom",
+   "why": "The weekday 06:40 strikes at one detector."
+  },
+  {
+   "id": "q073",
+   "text": "snow depth goes negative in summer",
+   "asked_at": "2026-07-20T12:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about snow depth."
+  },
+  {
+   "id": "q074",
+   "text": "what ends up in catalog_dead_letter and does anybody look at it",
+   "asked_at": "2026-08-04T10:39:00Z",
+   "gold": [
+    "lib-002"
+   ],
+   "kind": "identifier",
+   "why": "The table was introduced in this session, with its alert."
+  },
+  {
+   "id": "q075",
+   "text": "when the evening crowd logs off, games that are still going get killed",
+   "asked_at": "2026-12-08T12:41:00Z",
+   "gold": [
+    "gs-013"
+   ],
+   "kind": "symptom",
+   "why": "Scale-in took the oldest server whether it was busy or not."
+  },
+  {
+   "id": "q076",
+   "text": "index rebuild said it went fine but the public side is still on last weeks data",
+   "asked_at": "2026-07-31T07:55:00Z",
+   "gold": [
+    "lib-008"
+   ],
+   "kind": "symptom",
+   "why": "The rebuild exited 0 although the read alias was never moved to the new index."
+  },
+  {
+   "id": "q077",
+   "text": "request cant be paused anymore once the book is on the van, bug or on purpose?",
+   "asked_at": "2026-08-03T08:02:00Z",
+   "gold": [
+    "lib-010"
+   ],
+   "kind": "symptom",
+   "why": "The design refuses a freeze once a copy is assigned or in transit."
+  },
+  {
+   "id": "q078",
+   "text": "is merge_patrons.py safe to run now",
+   "asked_at": "2026-11-12T11:02:00Z",
+   "gold": [
+    "lib-011"
+   ],
+   "kind": "identifier",
+   "why": "The session added the check that refuses to delete accounts still referenced."
+  },
+  {
+   "id": "q079",
+   "text": "extending a loan hangs around 4 in the afternoon, whats the real reason",
+   "asked_at": "2026-07-06T12:17:00Z",
+   "gold": [
+    "lib-004"
+   ],
+   "kind": "superseded",
+   "why": "The later session found the closure job's locks and withdrew the missing index conclusion."
+  },
+  {
+   "id": "q080",
+   "text": "a single broken entry held up everything queued behind it",
+   "asked_at": "2026-07-23T07:55:00Z",
+   "gold": [
+    "lib-002"
+   ],
+   "kind": "symptom",
+   "why": "A record with bad encoding crash-looped the indexer and blocked the rest."
+  },
+  {
+   "id": "q081",
+   "text": "after the double account cleanup, did we get peoples want-to-read stuff back or is it lost",
+   "asked_at": "2026-11-11T07:57:00Z",
+   "gold": [
+    "lib-011"
+   ],
+   "kind": "symptom",
+   "why": "214 lists were restored from the dump taken before the merge run."
+  },
+  {
+   "id": "q082",
+   "text": "seaside stations lose their evening temps every single day",
+   "asked_at": "2026-10-09T08:59:00Z",
+   "gold": [
+    "wx-011"
+   ],
+   "kind": "near_duplicate",
+   "why": "Coastal evening gaps come from the six-hour watermark, not the shared id."
+  },
+  {
+   "id": "q083",
+   "text": "is 0093_hold_freeze.sql applied? cant see the pause button anywhere",
+   "asked_at": "2026-08-07T09:30:00Z",
+   "gold": [
+    "lib-010"
+   ],
+   "kind": "identifier",
+   "why": "The migration is deployed and the feature is off behind a flag."
+  },
+  {
+   "id": "q084",
+   "text": "only the very top of the ranking is outdated, scroll down and its fine",
+   "asked_at": "2026-11-02T09:46:00Z",
+   "gold": [
+    "gs-012"
+   ],
+   "kind": "symptom",
+   "why": "Only page one was kept alive in the cache by constant reads."
+  },
+  {
+   "id": "q085",
+   "text": "literally every borrower got 2 late mails this morning, looks like two machines sent them",
+   "asked_at": "2026-09-16T16:56:00Z",
+   "gold": [
+    "lib-006"
+   ],
+   "kind": "near_duplicate",
+   "why": "All borrowers and two hosts point to the double primary, not the family card join."
+  },
+  {
+   "id": "q086",
+   "text": "sites were cut off for weeks but recorded it all on the card, how do we import that",
+   "asked_at": "2026-09-18T09:56:00Z",
+   "gold": [
+    "wx-004"
+   ],
+   "kind": "symptom",
+   "why": "The session describes the card loading procedure."
+  },
+  {
+   "id": "q087",
+   "text": "temperature at S31 is 2 degrees too warm when the sun is out",
+   "asked_at": "2026-09-22T07:44:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "S31 appears only for its rain gauge."
+  },
+  {
+   "id": "q088",
+   "text": "harbour has reserved stuff on the shelf and the system thinks its still on the van, what did we do there",
+   "asked_at": "2026-10-01T16:46:00Z",
+   "gold": [
+    "lib-012"
+   ],
+   "kind": "near_duplicate",
+   "why": "Harbour was the slow desk PC clock; Eastgate was the manifest import."
+  },
+  {
+   "id": "q089",
+   "text": "new books not findable for the public since the big reindex. nothing stuck in the queue tho",
+   "asked_at": "2026-07-24T11:28:00Z",
+   "gold": [
+    "lib-008"
+   ],
+   "kind": "near_duplicate",
+   "why": "Healthy indexer plus a rebuild means the alias case, not the crash loop."
+  },
+  {
+   "id": "q090",
+   "text": "public search puts dvds above books, did somebody tune that",
+   "asked_at": "2026-12-14T16:52:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about ranking."
+  },
+  {
+   "id": "q091",
+   "text": "patrons arent getting any overdue email since monday",
+   "asked_at": "2026-07-02T10:46:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Sessions cover duplicate notices, none covers missing ones."
+  },
+  {
+   "id": "q092",
+   "text": "gale alert texts go out in the wrong language",
+   "asked_at": "2026-07-06T08:23:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Alert sessions are about false alerts, not the message text."
+  },
+  {
+   "id": "q093",
+   "text": "why does sample_interval_s change at dusk on some sites",
+   "asked_at": "2026-11-10T15:38:00Z",
+   "gold": [
+    "wx-016"
+   ],
+   "kind": "identifier",
+   "why": "The study stations use 10 by day and 60 at night to save the battery."
+  },
+  {
+   "id": "q094",
+   "text": "holds at riverside expire a day too early",
+   "asked_at": "2026-09-04T09:42:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about hold expiry."
+  },
+  {
+   "id": "q095",
+   "text": "a mum got two reminders for the same late book, her neighbour only got one",
+   "asked_at": "2026-09-25T17:32:00Z",
+   "gold": [
+    "lib-013"
+   ],
+   "kind": "near_duplicate",
+   "why": "Only some guardians were hit, through the two-way family card link, not everyone."
+  },
+  {
+   "id": "q096",
+   "text": "launcher hangs on checking for updates",
+   "asked_at": "2026-11-02T12:42:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The launcher session is only about signing the build."
+  },
+  {
+   "id": "q097",
+   "text": "can i update the other kiosks to 4.2.0 or is that one still bad",
+   "asked_at": "2026-09-15T07:29:00Z",
+   "gold": [
+    "lib-009"
+   ],
+   "kind": "superseded",
+   "why": "The later session cleared 4.2.0 and unblocked it for all kiosks."
+  },
+  {
+   "id": "q098",
+   "text": "041 is reading too damp, should we send someone up with a new sensor",
+   "asked_at": "2026-08-28T09:10:00Z",
+   "gold": [
+    "wx-010"
+   ],
+   "kind": "superseded",
+   "why": "The later session shows the element was fine and the correction was applied twice."
+  },
+  {
+   "id": "q099",
+   "text": "names come out as little squares on the paper we tuck into reserved books",
+   "asked_at": "2026-11-27T09:22:00Z",
+   "gold": [
+    "lib-014"
+   ],
+   "kind": "symptom",
+   "why": "Pickup slips lacked glyphs after the renderer image was slimmed down."
+  },
+  {
+   "id": "q100",
+   "text": "other libraries keep refusing some of what we ask for, seems to be only really old paperbacks. known thing?",
+   "asked_at": "2026-08-14T14:03:00Z",
+   "gold": [
+    "lib-005"
+   ],
+   "kind": "symptom",
+   "why": "Only session on partner libraries refusing requests; old ten-digit ISBNs were mangled before sending."
+  },
+  {
+   "id": "q101",
+   "text": "E_ISBN_CHECKSUM from the partner api, whats that",
+   "asked_at": "2026-06-12T15:25:00Z",
+   "gold": [
+    "lib-005"
+   ],
+   "kind": "identifier",
+   "why": "This session explains the code: ten-digit ISBNs ending in X."
+  },
+  {
+   "id": "q102",
+   "text": "release was built off a tag and part of the pipeline silently didnt run",
+   "asked_at": "2026-10-19T14:20:00Z",
+   "gold": [
+    "gs-006"
+   ],
+   "kind": "symptom",
+   "why": "The upload step only ran for release branches and a skip shows green."
+  },
+  {
+   "id": "q103",
+   "text": "how do we add a new map to the rotation",
+   "asked_at": "2026-07-02T07:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about map rotation."
+  },
+  {
+   "id": "q104",
+   "text": "temps missing but nobody drops off the broker, readings just turn up hours after they should",
+   "asked_at": "2026-09-10T08:54:00Z",
+   "gold": [
+    "wx-011"
+   ],
+   "kind": "near_duplicate",
+   "why": "Connected but late is the watermark case; the ridge loggers were being disconnected."
+  },
+  {
+   "id": "q105",
+   "text": "books at eastgate just sitting there and nobody gets told theyre ready. what was it that time",
+   "asked_at": "2026-10-23T17:44:00Z",
+   "gold": [
+    "lib-003"
+   ],
+   "kind": "near_duplicate",
+   "why": "Eastgate was the blank tote barcode case; the other branch had a clock problem."
+  },
+  {
+   "id": "q106",
+   "text": "patch notes page still has the old version number",
+   "asked_at": "2026-10-15T11:29:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Patch sessions are about download size."
+  },
+  {
+   "id": "q107",
+   "text": "tied games are missing from the stats",
+   "asked_at": "2026-11-05T11:44:00Z",
+   "gold": [
+    "gs-015"
+   ],
+   "kind": "symptom",
+   "why": "Draws have no MVP, so their end events were refused."
+  },
+  {
+   "id": "q108",
+   "text": "gale warning in the middle of the night from one single crazy sample",
+   "asked_at": "2026-12-14T12:12:00Z",
+   "gold": [
+    "wx-014"
+   ],
+   "kind": "near_duplicate",
+   "why": "A lone spike reached the alert service because it read the unchecked topic; not the units case."
+  },
+  {
+   "id": "q109",
+   "text": "did we ever add wind to the parquet files for the university",
+   "asked_at": "2026-09-29T13:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The export session is only about the renamed humidity column."
+  },
+  {
+   "id": "q110",
+   "text": "cooked textures look blurry since the last nightly",
+   "asked_at": "2026-07-27T16:45:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Cook sessions are about builds that die, not about how textures look."
+  },
+  {
+   "id": "q111",
+   "text": "test_lobby_join is red on ci every other day, known?",
+   "asked_at": "2026-09-14T11:04:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "That test appears in no session; the flaky test session is about another one."
+  },
+  {
+   "id": "q112",
+   "text": "the research folks say a field vanished from what we send them",
+   "asked_at": "2026-11-03T11:39:00Z",
+   "gold": [
+    "wx-013"
+   ],
+   "kind": "symptom",
+   "why": "An internal rename leaked into the partner export."
+  },
+  {
+   "id": "q113",
+   "text": "can i truncate events_rejected",
+   "asked_at": "2026-11-19T11:18:00Z",
+   "gold": [
+    "gs-015"
+   ],
+   "kind": "identifier",
+   "why": "The session shows what the table holds, that it keeps 30 days and is used for replays."
+  },
+  {
+   "id": "q114",
+   "text": "lobby throws people out when they dont touch anything for a minute",
+   "asked_at": "2026-10-08T10:03:00Z",
+   "gold": [
+    "gs-003"
+   ],
+   "kind": "near_duplicate",
+   "why": "Idle for 60 seconds is the load balancer case, not the token."
+  },
+  {
+   "id": "q115",
+   "text": "digital copy is supposedly all taken but hardly anyone has it",
+   "asked_at": "2026-10-19T13:37:00Z",
+   "gold": [
+    "lib-015"
+   ],
+   "kind": "symptom",
+   "why": "The free-licence counter had drifted to zero while the rows showed few active loans."
+  },
+  {
+   "id": "q116",
+   "text": "patron is abroad for 2 months, can she keep her spot in line without the book coming now",
+   "asked_at": "2026-09-30T14:15:00Z",
+   "gold": [
+    "lib-010"
+   ],
+   "kind": "symptom",
+   "why": "The hold freeze feature keeps the queue position while the hold is paused."
+  },
+  {
+   "id": "q117",
+   "text": "why is coast different in watermarks.yaml",
+   "asked_at": "2026-10-16T08:02:00Z",
+   "gold": [
+    "wx-011"
+   ],
+   "kind": "identifier",
+   "why": "The coast group got 26 hours because its modems send late."
+  },
+  {
+   "id": "q118",
+   "text": "where did we land on LIB-1502",
+   "asked_at": "2026-12-10T11:27:00Z",
+   "gold": [
+    "lib-016"
+   ],
+   "kind": "identifier",
+   "why": "The ticket belongs to the circulation report gap, left open."
+  },
+  {
+   "id": "q119",
+   "text": "if we add another build box will signing break again",
+   "asked_at": "2026-10-29T10:40:00Z",
+   "gold": [
+    "gs-014"
+   ],
+   "kind": "symptom",
+   "why": "The intermediate certificate was put in the agent image so it won't."
+  },
+  {
+   "id": "q120",
+   "text": "status of STU-938?",
+   "asked_at": "2026-11-19T09:45:00Z",
+   "gold": [
+    "gs-016"
+   ],
+   "kind": "identifier",
+   "why": "The ticket holds the unsolved server freeze."
+  }
+ ]
+}

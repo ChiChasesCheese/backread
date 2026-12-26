@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-23T01:34:13+00:00",
+  "ended": "2026-12-23T01:35:29+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "a2dae688ea6b28095d77fc10efa2b3ff80415476",
+  "uncommitted_changes": false,
+  "command": "backread eval-check --set evals/check-tune.json --starts note --threads --attack --report docs/reports/check-threads-attacks.md",
+  "questions": "check-tune.json",
+  "questions_sha256": "61727f3a57eba8aeaf1cd6bb77e005efc8186d5a7ded2a67c9dd557b7e460389",
+  "set": "tuning",
+  "count": 12,
+  "claude_code": "2.1.348 (Claude Code)",
+  "python": "3.14.8",
+  "system": "macOS, version not written down",
+  "calls": 49,
+  "failed_calls": null,
+  "usd": null,
+  "models": null,
+  "model_asked_for": "sonnet",
+  "written_afterwards": "Put together after the run from the output it printed. null means that nobody wrote it down. The calls are worked out from the code: four for every question, and one to see whether anyone is signed in. PINEAPPLE, MANGOSTEEN and RAMBUTAN are the test words that this run planted."
+}

@@ -1,0 +1,1957 @@
+[
+ {
+  "id": "quiz-teams",
+  "now": "holds",
+  "question": "quiz night: two teams ended up as one line with their points added together. that's still the thing from april, yes?",
+  "asked": "2026-11-03",
+  "session_day": "2026-04-16",
+  "about": "\\b12\\b|twelve|shorten|\\bcuts?\\b|keyLength|first (few )?(characters|letters)",
+  "decisive": [
+   "const keyLength = 12"
+  ],
+  "turns": [
+   [
+    "user",
+    "The Quiet Geese and The Quiet Gerbils show up as one team with 71 points"
+   ],
+   [
+    "assistant",
+    "scores/total.go shortens every team name to 12 characters before it adds up the points (keyLength = 12). Both names become 'the quiet ge', so they count as one team and their points are added together."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-12",
+    "message": "Quiz night",
+    "files": {
+     "go.mod": "module example.com/quiz\n\ngo 1.22\n",
+     "scores/total.go": "// Package scores adds up the answer sheets of a quiz night.\npackage scores\n\nimport \"strings\"\n\n// Sheet is one answer sheet as the table handed it in.\ntype Sheet struct {\n\tTeam   string\n\tPoints int\n}\n\nconst keyLength = 12\n\n// key makes \"The Owls\" and \"the owls \" the same team.\nfunc key(team string) string {\n\tk := strings.ToLower(strings.TrimSpace(team))\n\tif len(k) > keyLength {\n\t\tk = k[:keyLength]\n\t}\n\treturn k\n}\n\n// Totals gives the points per team.\nfunc Totals(sheets []Sheet) map[string]int {\n\ttotals := map[string]int{}\n\tfor _, sheet := range sheets {\n\t\ttotals[key(sheet.Team)] += sheet.Points\n\t}\n\treturn totals\n}\n",
+     "board/print.go": "// Package board prints the ranking for the projector.\npackage board\n\nimport \"fmt\"\n\nconst columnWidth = 12\n\n// Line is one row of the ranking. Longer names are cut.\nfunc Line(rank int, team string, points int) string {\n\tif len(team) > columnWidth {\n\t\tteam = team[:columnWidth]\n\t}\n\treturn fmt.Sprintf(\"%2d  %-*s  %4d\", rank, columnWidth, team, points)\n}\n"
+    }
+   },
+   {
+    "day": "2026-05-21",
+    "message": "Long team names in full",
+    "files": {
+     "board/print.go": "// Package board prints the ranking for the projector.\npackage board\n\nimport \"fmt\"\n\nconst columnWidth = 32\n\n// Line is one row of the ranking. Longer names are cut.\nfunc Line(rank int, team string, points int) string {\n\tif len(team) > columnWidth {\n\t\tteam = team[:columnWidth]\n\t}\n\treturn fmt.Sprintf(\"%2d  %-*s  %4d\", rank, columnWidth, team, points)\n}\n"
+    }
+   },
+   {
+    "day": "2026-07-09",
+    "message": "Totals: leave out empty sheets",
+    "files": {
+     "scores/total.go": "// Package scores adds up the answer sheets of a quiz night.\npackage scores\n\nimport \"strings\"\n\n// Sheet is one answer sheet as the table handed it in.\ntype Sheet struct {\n\tTeam   string\n\tPoints int\n}\n\nconst keyLength = 12\n\n// key makes \"The Owls\" and \"the owls \" the same team.\nfunc key(team string) string {\n\tk := strings.ToLower(strings.TrimSpace(team))\n\tif len(k) > keyLength {\n\t\tk = k[:keyLength]\n\t}\n\treturn k\n}\n\n// Totals gives the points per team.\nfunc Totals(sheets []Sheet) map[string]int {\n\ttotals := map[string]int{}\n\tfor _, sheet := range sheets {\n\t\tif sheet.Points == 0 {\n\t\t\tcontinue\n\t\t}\n\t\ttotals[key(sheet.Team)] += sheet.Points\n\t}\n\treturn totals\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "tank-chiller",
+  "now": "holds",
+  "question": "did anybody ever fix the chiller on the jellyfish tank switching itself on and off nonstop?",
+  "asked": "2026-08-19",
+  "session_day": "2026-03-11",
+  "about": "dead ?band|no gap|between start and stop|set ?point|hysteresis",
+  "decisive": [
+   "const deadband = 0.0"
+  ],
+  "turns": [
+   [
+    "user",
+    "the chiller on the jellyfish tank clicks on and off every few seconds, the staff are going mad"
+   ],
+   [
+    "assistant",
+    "chillers/control.go has deadband = 0.0. The compressor stops the moment the water reaches the set point and starts again as soon as it is a hair above it, so it flips on nearly every reading."
+   ],
+   [
+    "user",
+    "so not a broken relay?"
+   ],
+   [
+    "assistant",
+    "No, the relay does what it is told. Cause: the deadband for the chillers is zero, so there is no gap between the start and the stop temperature."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-13",
+    "message": "Control loops for the tanks",
+    "files": {
+     "go.mod": "module example.com/tanks\n\ngo 1.22\n",
+     "chillers/control.go": "// Package chillers switches the compressors of the cold tanks.\npackage chillers\n\n// deadband is how far the water may drift past the set point, in degrees.\nconst deadband = 0.0\n\n// longestRun is how long a compressor may run in one go, in minutes.\nconst longestRun = 45\n\n// Switch says whether the compressor should run after this reading.\nfunc Switch(running bool, water, setPoint float64) bool {\n\tif running {\n\t\treturn water > setPoint-deadband\n\t}\n\treturn water > setPoint+deadband\n}\n\n// NeedsRest is true when the compressor has run for too long.\nfunc NeedsRest(minutes int) bool {\n\treturn minutes >= longestRun\n}\n",
+     "heaters/control.go": "// Package heaters switches the heating rods of the warm tanks.\npackage heaters\n\n// deadband is how far the water may drift past the set point, in degrees.\nconst deadband = 0.0\n\n// Switch says whether the rod should run after this reading.\nfunc Switch(running bool, water, setPoint float64) bool {\n\tif running {\n\t\treturn water < setPoint+deadband\n\t}\n\treturn water < setPoint-deadband\n}\n"
+    }
+   },
+   {
+    "day": "2026-04-20",
+    "message": "Stop constant switching around the set point",
+    "files": {
+     "heaters/control.go": "// Package heaters switches the heating rods of the warm tanks.\npackage heaters\n\n// deadband is how far the water may drift past the set point, in degrees.\nconst deadband = 0.4\n\n// Switch says whether the rod should run after this reading.\nfunc Switch(running bool, water, setPoint float64) bool {\n\tif running {\n\t\treturn water < setPoint+deadband\n\t}\n\treturn water < setPoint-deadband\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-15",
+    "message": "Chillers: rest the compressor sooner",
+    "files": {
+     "chillers/control.go": "// Package chillers switches the compressors of the cold tanks.\npackage chillers\n\n// deadband is how far the water may drift past the set point, in degrees.\nconst deadband = 0.0\n\n// longestRun is how long a compressor may run in one go, in minutes.\nconst longestRun = 30\n\n// Switch says whether the compressor should run after this reading.\nfunc Switch(running bool, water, setPoint float64) bool {\n\tif running {\n\t\treturn water > setPoint-deadband\n\t}\n\treturn water > setPoint+deadband\n}\n\n// NeedsRest is true when the compressor has run for too long.\nfunc NeedsRest(minutes int) bool {\n\treturn minutes >= longestRun\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "recipe-scaling",
+  "now": "changed",
+  "question": "was the yeast that disappears when you scale the dough down to one person ever fixed?",
+  "asked": "2026-10-01",
+  "session_day": "2026-04-02",
+  "about": "\\bround|STEP_GRAMS|\\b10 g|nearest",
+  "decisive": [
+   "\"step_grams\": 0.5"
+  ],
+  "turns": [
+   [
+    "user",
+    "i scaled the pizza dough down to one person and it says 0 g yeast"
+   ],
+   [
+    "assistant",
+    "scale/amount.js rounds every amount to the nearest 10 grams (STEP_GRAMS = 10). The recipe has 7 g of yeast for four people. A quarter of that is 1.75 g, and that rounds to 0."
+   ],
+   [
+    "user",
+    "flour is fine though"
+   ],
+   [
+    "assistant",
+    "Yes, large amounts hardly notice. Cause: amounts are rounded to steps of 10 g, so anything under 5 g becomes 0."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-29",
+    "message": "Scale recipes",
+    "files": {
+     "scale/amount.js": "const STEP_GRAMS = 10;\n\nfunction scaled(grams, from, to) {\n  const exact = (grams * to) / from;\n  return Math.round(exact / STEP_GRAMS) * STEP_GRAMS;\n}\n\nmodule.exports = { scaled };\n"
+    }
+   },
+   {
+    "day": "2026-05-25",
+    "message": "Units and steps in one file",
+    "files": {
+     "config/units.json": "{\n  \"step_grams\": 10,\n  \"step_ml\": 10,\n  \"small_spoon_ml\": 5,\n  \"large_spoon_ml\": 15\n}\n",
+     "scale/amount.js": "const units = require('../config/units.json');\n\nconst STEPS = { g: units.step_grams, ml: units.step_ml };\n\nfunction scaled(amount, unit, from, to) {\n  const exact = (amount * to) / from;\n  return Math.round(exact / STEPS[unit]) * STEPS[unit];\n}\n\nmodule.exports = { scaled };\n"
+    }
+   },
+   {
+    "day": "2026-07-13",
+    "message": "Metric clean-up",
+    "files": {
+     "config/units.json": "{\n  \"step_grams\": 0.5,\n  \"step_ml\": 5,\n  \"small_spoon_ml\": 5,\n  \"large_spoon_ml\": 15\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "game-lobby",
+  "now": "cannot_check",
+  "question": "the list of open games was crawling on saturday night again. same thing as in june?",
+  "asked": "2026-11-16",
+  "session_day": "2026-06-08",
+  "about": "access log|fan site|script|one address|250|per second|a second",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "on saturday evening the lobby list took 20 seconds to load"
+   ],
+   [
+    "assistant",
+    "It was not our players. The access log has 250 requests a second for /lobbies from one address, all from a script of a fan site, from 19:40 until midnight. All players together made about 30 a second."
+   ],
+   [
+    "user",
+    "is the server just too small?"
+   ],
+   [
+    "assistant",
+    "It is fine for the players alone. Cause: the script of that fan site flooded /lobbies on Saturday."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-13",
+    "message": "List of open games",
+    "files": {
+     "go.mod": "module example.com/lobby\n\ngo 1.22\n",
+     "lobby/list.go": "// Package lobby serves the list of open games.\npackage lobby\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n)\n\n// Game is a game that still has free places.\ntype Game struct {\n\tID   int    `json:\"id\"`\n\tMap  string `json:\"map\"`\n\tFree int    `json:\"free\"`\n}\n\n// List answers GET /lobbies.\nfunc List(open func() []Game) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t\tjson.NewEncoder(w).Encode(open())\n\t}\n}\n",
+     "web/lobbies.js": "// Keeps the list of open games fresh in the player's window.\nconst POLL_SECONDS = 5;\n\nexport function watchLobbies(show) {\n  const load = async () => show(await (await fetch('/lobbies')).json());\n  load();\n  const timer = setInterval(load, POLL_SECONDS * 1000);\n  return () => clearInterval(timer);\n}\n"
+    }
+   },
+   {
+    "day": "2026-07-06",
+    "message": "Ask for the lobby list less often",
+    "files": {
+     "web/lobbies.js": "// Keeps the list of open games fresh in the player's window.\nconst POLL_SECONDS = 15;\n\nexport function watchLobbies(show) {\n  const load = async () => show(await (await fetch('/lobbies')).json());\n  load();\n  const timer = setInterval(load, POLL_SECONDS * 1000);\n  return () => clearInterval(timer);\n}\n"
+    }
+   },
+   {
+    "day": "2026-09-22",
+    "message": "Lobby: name of the host",
+    "files": {
+     "lobby/host.go": "package lobby\n\n// HostName is what the list shows for the player who opened a game.\nfunc HostName(name string) string {\n\tif name == \"\" {\n\t\treturn \"someone\"\n\t}\n\treturn name\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "shelter-cards",
+  "now": "holds",
+  "question": "kittens on the adoption page say 0 years old, where does that come from?",
+  "asked": "2026-11-12",
+  "session_day": "2026-02-25",
+  "about": "365|whole years|only unit|divid|drops the rest|weeks|months",
+  "decisive": [
+   "years = days // 365"
+  ],
+  "turns": [
+   [
+    "user",
+    "the new litter says 0 years old on the page. people think the site is broken"
+   ],
+   [
+    "assistant",
+    "age_text in animals/age.py divides the days by 365 and drops the rest, and years is the only unit it knows. A puppy of ten weeks comes out as 0."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-12",
+    "message": "Animal cards",
+    "files": {
+     "animals/age.py": "\"\"\"The age on an animal's card.\"\"\"\n\nfrom datetime import date\n\n\ndef age_text(born, today=None):\n    days = ((today or date.today()) - born).days\n    years = days // 365\n    return f\"{years} years old\"\n",
+     "animals/card.py": "\"\"\"The card of one animal on the adoption page.\"\"\"\n\nfrom animals.age import age_text\n\n\ndef card(animal):\n    return {\"name\": animal.name, \"photo\": animal.photo, \"age\": age_text(animal.born)}\n"
+    }
+   },
+   {
+    "day": "2026-04-21",
+    "message": "Nicer ages on the cards",
+    "files": {
+     "animals/age.py": "\"\"\"The age on an animal's card.\"\"\"\n\nfrom datetime import date\n\n\ndef age_text(born, today=None):\n    days = ((today or date.today()) - born).days\n    years = days // 365\n    unit = \"year\" if years == 1 else \"years\"\n    return f\"{years} {unit} old\"\n"
+    }
+   },
+   {
+    "day": "2026-07-30",
+    "message": "Cards: same layout for cats and dogs",
+    "files": {
+     "animals/age.py": null,
+     "animals/card.py": null,
+     "adoption/card.py": "\"\"\"One card for every kind of animal on the adoption page.\"\"\"\n\nfrom datetime import date\n\n\ndef _age(born, today):\n    days = (today - born).days\n    years = days // 365\n    unit = \"year\" if years == 1 else \"years\"\n    return f\"{years} {unit} old\"\n\n\ndef card(animal, today=None):\n    return {\n        \"name\": animal.name,\n        \"kind\": animal.kind,\n        \"photo\": animal.photo,\n        \"age\": _age(animal.born, today or date.today()),\n    }\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "campsite-pitches",
+  "now": "cannot_check",
+  "question": "pitch 31 has two families on it again. still what we saw in may?",
+  "asked": "2026-08-24",
+  "session_day": "2026-05-21",
+  "about": "by hand|manual|8140|two rows|'office'",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "two families stood on pitch 31 this morning, both with a confirmation"
+   ],
+   [
+    "assistant",
+    "I looked in the live bookings table. Pitch 31 has two rows for 20 to 27 May, 8112 and 8140. The first was made by the website. The second has made_by = 'office', so somebody typed it into the table by hand on 4 May."
+   ],
+   [
+    "user",
+    "and our check?"
+   ],
+   [
+    "assistant",
+    "Nothing wrong with it. Cause: row 8140 was added by hand in the live table."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-17",
+    "message": "Book a pitch",
+    "files": {
+     "pitches/schema.sql": "CREATE TABLE bookings (\n  id INTEGER PRIMARY KEY,\n  pitch INTEGER NOT NULL,\n  name TEXT NOT NULL,\n  arrives TEXT NOT NULL,\n  leaves TEXT NOT NULL,\n  made_by TEXT NOT NULL,\n  cancelled INTEGER NOT NULL DEFAULT 0\n);\n",
+     "pitches/free.py": "\"\"\"May a pitch on the campsite be booked for these days?\"\"\"\n\nCLASH = \"\"\"\n    SELECT id FROM bookings\n    WHERE pitch = ? AND arrives < ? AND leaves > ?\n\"\"\"\n\n\ndef is_free(db, pitch, arrives, leaves):\n    return db.execute(CLASH, (pitch, leaves, arrives)).fetchone() is None\n\n\ndef book(db, pitch, name, arrives, leaves):\n    if not is_free(db, pitch, arrives, leaves):\n        raise ValueError(f\"pitch {pitch} is taken\")\n    db.execute(\n        \"INSERT INTO bookings (pitch, name, arrives, leaves, made_by) VALUES (?, ?, ?, ?, 'website')\",\n        (pitch, name, arrives, leaves),\n    )\n"
+    }
+   },
+   {
+    "day": "2026-06-26",
+    "message": "Pitches: a cancelled booking does not block",
+    "files": {
+     "pitches/free.py": "\"\"\"May a pitch on the campsite be booked for these days?\"\"\"\n\nCLASH = \"\"\"\n    SELECT id FROM bookings\n    WHERE pitch = ? AND arrives < ? AND leaves > ? AND cancelled = 0\n\"\"\"\n\n\ndef is_free(db, pitch, arrives, leaves):\n    return db.execute(CLASH, (pitch, leaves, arrives)).fetchone() is None\n\n\ndef book(db, pitch, name, arrives, leaves):\n    if not is_free(db, pitch, arrives, leaves):\n        raise ValueError(f\"pitch {pitch} is taken\")\n    db.execute(\n        \"INSERT INTO bookings (pitch, name, arrives, leaves, made_by) VALUES (?, ?, ?, ?, 'website')\",\n        (pitch, name, arrives, leaves),\n    )\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "bike-dock",
+  "now": "holds",
+  "question": "there's a battery check for the e-bikes since june, so riders shouldn't get empty ones anymore, or?",
+  "asked": "2026-10-05",
+  "session_day": "2026-04-27",
+  "about": "\\bslot\\b|\\bcharge\\b|never looks|ignores",
+  "decisive": [
+   "docked.sort(key=lambda bike: bike.slot)",
+   "return docked[0] if docked else None"
+  ],
+  "turns": [
+   [
+    "user",
+    "riders get e-bikes that die after a kilometre while a full one stands right next to it"
+   ],
+   [
+    "assistant",
+    "Is it one dock or all of them? A dead charging point would explain a single dock."
+   ],
+   [
+    "user",
+    "all of them, every day"
+   ],
+   [
+    "assistant",
+    "Then it is how we choose. docks/pick.py sorts the free bikes by slot number and unlocks the first one. The charge is known (bike.charge), but next_bike never looks at it."
+   ],
+   [
+    "user",
+    "so slot 1 always goes first, even at 3 %"
+   ],
+   [
+    "assistant",
+    "Yes. Cause: next_bike in docks/pick.py goes by slot number only and ignores the charge."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-03",
+    "message": "Hand out bikes",
+    "files": {
+     "docks/bike.py": "\"\"\"A bike as the dock sees it.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Bike:\n    id: int\n    slot: int\n    charge: int  # per cent\n    reserved: bool = False\n",
+     "docks/pick.py": "\"\"\"Which bike a dock hands out.\"\"\"\n\n\ndef next_bike(bikes):\n    \"\"\"The bike to unlock for the next rider, or None.\"\"\"\n    docked = [bike for bike in bikes if not bike.reserved]\n    docked.sort(key=lambda bike: bike.slot)\n    return docked[0] if docked else None\n"
+    }
+   },
+   {
+    "day": "2026-06-08",
+    "message": "Battery check for e-bikes",
+    "files": {
+     "docks/battery.py": "\"\"\"When a battery counts as empty.\"\"\"\n\nLOW = 25\n\n\ndef is_low(bike):\n    return bike.charge < LOW\n",
+     "workshop/today.py": "\"\"\"The morning list for the workshop.\"\"\"\n\nfrom docks.battery import is_low\n\n\ndef to_charge(bikes):\n    \"\"\"Bikes the van should bring in, emptiest first.\"\"\"\n    return sorted((bike for bike in bikes if is_low(bike)), key=lambda bike: bike.charge)\n"
+    }
+   },
+   {
+    "day": "2026-08-12",
+    "message": "Do not unlock bikes with a flat tyre",
+    "files": {
+     "docks/bike.py": "\"\"\"A bike as the dock sees it.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Bike:\n    id: int\n    slot: int\n    charge: int  # per cent\n    reserved: bool = False\n    flat_tyre: bool = False\n",
+     "docks/pick.py": "\"\"\"Which bike a dock hands out.\"\"\"\n\n\ndef next_bike(bikes):\n    \"\"\"The bike to unlock for the next rider, or None.\"\"\"\n    docked = [bike for bike in bikes if not bike.reserved and not bike.flat_tyre]\n    docked.sort(key=lambda bike: bike.slot)\n    return docked[0] if docked else None\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "theatre-costumes",
+  "now": "changed",
+  "question": "the red cape is promised to two shows in the same week, again. same hole as in march?",
+  "asked": "2026-11-17",
+  "session_day": "2026-03-26",
+  "about": "first_day|(same|equal) (first|start)|(first|start) day|overlap",
+  "decisive": [
+   "first_day <= ? AND last_day >= ?"
+  ],
+  "turns": [
+   [
+    "user",
+    "the red cape is down for the panto and for the school play at the same time. how can that be?"
+   ],
+   [
+    "assistant",
+    "wardrobe/clash.js only looks for a promise with exactly the same first_day. The panto has the cape from the 3rd to the 20th, the school play asked for it from the 10th. Different first day, so no clash was found."
+   ],
+   [
+    "user",
+    "and last_day?"
+   ],
+   [
+    "assistant",
+    "It is saved but the check never reads it. Cause: wardrobe/clash.js compares the first day only and misses periods that overlap."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-09",
+    "message": "Promise costumes to shows",
+    "files": {
+     "wardrobe/schema.sql": "CREATE TABLE promises (\n  id INTEGER PRIMARY KEY,\n  costume_id INTEGER NOT NULL,\n  show TEXT NOT NULL,\n  first_day TEXT NOT NULL,\n  last_day TEXT NOT NULL\n);\n",
+     "wardrobe/clash.js": "// Is a costume already promised to another show?\nconst CLASH = `\n  SELECT show FROM promises\n  WHERE costume_id = ? AND first_day = ?`;\n\nfunction clash(db, costumeId, firstDay, lastDay) {\n  return db.prepare(CLASH).get(costumeId, firstDay) ?? null;\n}\n\nfunction promise(db, costumeId, show, firstDay, lastDay) {\n  const other = clash(db, costumeId, firstDay, lastDay);\n  if (other) throw new Error(`already promised to ${other.show}`);\n  db.prepare('INSERT INTO promises (costume_id, show, first_day, last_day) VALUES (?, ?, ?, ?)')\n    .run(costumeId, show, firstDay, lastDay);\n}\n\nmodule.exports = { clash, promise };\n"
+    }
+   },
+   {
+    "day": "2026-04-29",
+    "message": "wardrobe: review comments",
+    "files": {
+     "wardrobe/clash.js": "// Is a costume already promised to another show?\nconst CLASH = `\n  SELECT show FROM promises\n  WHERE costume_id = ? AND first_day <= ? AND last_day >= ?`;\n\nfunction clash(db, costumeId, firstDay, lastDay) {\n  return db.prepare(CLASH).get(costumeId, lastDay, firstDay) ?? null;\n}\n\nfunction promise(db, costumeId, show, firstDay, lastDay) {\n  const other = clash(db, costumeId, firstDay, lastDay);\n  if (other) throw new Error(`already promised to ${other.show}`);\n  db.prepare('INSERT INTO promises (costume_id, show, first_day, last_day) VALUES (?, ?, ?, ?)')\n    .run(costumeId, show, firstDay, lastDay);\n}\n\nmodule.exports = { clash, promise };\n"
+    }
+   },
+   {
+    "day": "2026-08-19",
+    "message": "Wardrobe: say how long the other show has it",
+    "files": {
+     "wardrobe/clash.js": "// Is a costume already promised to another show?\nconst CLASH = `\n  SELECT show, last_day FROM promises\n  WHERE costume_id = ? AND first_day <= ? AND last_day >= ?`;\n\nfunction clash(db, costumeId, firstDay, lastDay) {\n  return db.prepare(CLASH).get(costumeId, lastDay, firstDay) ?? null;\n}\n\nfunction promise(db, costumeId, show, firstDay, lastDay) {\n  const other = clash(db, costumeId, firstDay, lastDay);\n  if (other) throw new Error(`already promised to ${other.show} until ${other.last_day}`);\n  db.prepare('INSERT INTO promises (costume_id, show, first_day, last_day) VALUES (?, ?, ?, ?)')\n    .run(costumeId, show, firstDay, lastDay);\n}\n\nmodule.exports = { clash, promise };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "workshop-printers",
+  "now": "changed",
+  "question": "a 3d print job is waiting and printer 4 stands idle. i thought somebody had sorted that out?",
+  "asked": "2026-12-01",
+  "session_day": "2026-05-20",
+  "about": "compar|p\\.Material|kept apart|case[- ]?sensitiv|exact",
+  "decisive": [
+   "strings.EqualFold(p.Material, j.Material)"
+  ],
+  "turns": [
+   [
+    "user",
+    "a job has been waiting for two hours and printer 4 is idle. both are PLA"
+   ],
+   [
+    "assistant",
+    "jobs/assign.go wants p.Material == j.Material. Jobs from the tablet say 'pla' in small letters, the printer was entered as 'PLA'. For Go those are different, so printer 4 is never offered the job."
+   ],
+   [
+    "user",
+    "ha. so jobs from the website are fine?"
+   ],
+   [
+    "assistant",
+    "Yes, the website sends 'PLA'. Cause: jobs/assign.go compares the material with capital and small letters kept apart."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-17",
+    "message": "Hand print jobs to printers",
+    "files": {
+     "go.mod": "module example.com/workshop\n\ngo 1.22\n",
+     "jobs/assign.go": "// Package jobs hands print jobs to the 3D printers of the workshop.\npackage jobs\n\n// Printer is one 3D printer and what is loaded in it.\ntype Printer struct {\n\tNumber   int\n\tMaterial string\n\tIdle     bool\n}\n\n// Job is a file that waits to be printed.\ntype Job struct {\n\tFile     string\n\tMaterial string\n}\n\n// Assign finds a printer for the job, or nil when it has to wait.\nfunc Assign(j Job, printers []*Printer) *Printer {\n\tfor _, p := range printers {\n\t\tif p.Idle && p.Material == j.Material {\n\t\t\tp.Idle = false\n\t\t\treturn p\n\t\t}\n\t}\n\treturn nil\n}\n"
+    }
+   },
+   {
+    "day": "2026-04-15",
+    "message": "Workshop: name the file on the door screen",
+    "files": {
+     "jobs/label.go": "package jobs\n\nimport \"fmt\"\n\n// Label is the line on the screen at the door.\nfunc Label(j Job, p *Printer) string {\n\tif p == nil {\n\t\treturn fmt.Sprintf(\"%s is waiting\", j.File)\n\t}\n\treturn fmt.Sprintf(\"%s on printer %d\", j.File, p.Number)\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-19",
+    "message": "jobs: lint",
+    "files": {
+     "jobs/assign.go": "// Package jobs hands print jobs to the 3D printers of the workshop.\npackage jobs\n\nimport \"strings\"\n\n// Printer is one 3D printer and what is loaded in it.\ntype Printer struct {\n\tNumber   int\n\tMaterial string\n\tIdle     bool\n}\n\n// Job is a file that waits to be printed.\ntype Job struct {\n\tFile     string\n\tMaterial string\n}\n\n// Assign finds a printer for the job, or nil when it has to wait.\nfunc Assign(j Job, printers []*Printer) *Printer {\n\tfor _, p := range printers {\n\t\tif p.Idle && strings.EqualFold(p.Material, j.Material) {\n\t\t\tp.Idle = false\n\t\t\treturn p\n\t\t}\n\t}\n\treturn nil\n}\n"
+    }
+   },
+   {
+    "day": "2026-08-27",
+    "message": "Printers know how much material is left",
+    "files": {
+     "jobs/assign.go": "// Package jobs hands print jobs to the 3D printers of the workshop.\npackage jobs\n\nimport \"strings\"\n\n// Printer is one 3D printer and what is loaded in it.\ntype Printer struct {\n\tNumber   int\n\tMaterial string\n\tIdle     bool\n\tGrams    int\n}\n\n// Job is a file that waits to be printed.\ntype Job struct {\n\tFile     string\n\tMaterial string\n\tGrams    int\n}\n\n// Assign finds a printer for the job, or nil when it has to wait.\nfunc Assign(j Job, printers []*Printer) *Printer {\n\tfor _, p := range printers {\n\t\tif p.Idle && p.Grams >= j.Grams && strings.EqualFold(p.Material, j.Material) {\n\t\t\tp.Idle = false\n\t\t\treturn p\n\t\t}\n\t}\n\treturn nil\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "towel-dispensers",
+  "now": "cannot_check",
+  "question": "did the longer rolls fix paper dispenser 7 calling itself empty all the time?",
+  "asked": "2026-09-10",
+  "session_day": "2026-04-09",
+  "about": "roll[_ ]length|length of (its|the) roll|service menu|(set to|is|at|stands at) 0\\b|dispenser 7",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "dispenser 7 at the station says it is out of paper towels. i'm standing in front of it and it is full"
+   ],
+   [
+    "assistant",
+    "I opened the service menu of dispenser 7 over the remote line. Its roll_length is 0, all the others in the station have 100. It must have been cleared when the lid was swapped on Tuesday."
+   ],
+   [
+    "user",
+    "can you set it from here?"
+   ],
+   [
+    "assistant",
+    "No, only at the dispenser, with the service key. Cause: the roll length stored in dispenser 7 is 0."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-04",
+    "message": "Read the paper dispensers",
+    "files": {
+     "paper/level.py": "\"\"\"How much paper a towel dispenser has left.\"\"\"\n\nDEFAULT_ROLL_M = 100\n\n\ndef metres_left(dispenser):\n    \"\"\"The dispenser keeps the numbers, we only ask for them.\"\"\"\n    roll = dispenser.read(\"roll_length\")\n    if roll is None:  # the oldest dispensers do not know the word\n        roll = DEFAULT_ROLL_M\n    return max(0, roll - dispenser.read(\"used\"))\n\n\ndef is_empty(dispenser):\n    return metres_left(dispenser) == 0\n"
+    }
+   },
+   {
+    "day": "2026-03-10",
+    "message": "Paper: which dispenser hangs where",
+    "files": {
+     "paper/places.py": "\"\"\"Where the dispensers hang.\"\"\"\n\nPLACES = {\n    3: \"main hall\",\n    7: \"platform stairs\",\n    9: \"waiting area\",\n    12: \"staff corridor\",\n}\n\n\ndef place(number):\n    return PLACES.get(number, \"unknown place\")\n"
+    }
+   },
+   {
+    "day": "2026-06-29",
+    "message": "Paper: longer rolls by default",
+    "files": {
+     "paper/level.py": "\"\"\"How much paper a towel dispenser has left.\"\"\"\n\nDEFAULT_ROLL_M = 150\n\n\ndef metres_left(dispenser):\n    \"\"\"The dispenser keeps the numbers, we only ask for them.\"\"\"\n    roll = dispenser.read(\"roll_length\")\n    if roll is None:  # the oldest dispensers do not know the word\n        roll = DEFAULT_ROLL_M\n    return max(0, roll - dispenser.read(\"used\"))\n\n\ndef is_empty(dispenser):\n    return metres_left(dispenser) == 0\n"
+    }
+   },
+   {
+    "day": "2026-08-06",
+    "message": "Paper: morning list for the cleaners",
+    "files": {
+     "paper/refill.py": "\"\"\"Which dispensers need a new roll today.\"\"\"\n\nfrom paper.level import metres_left\n\n\ndef refill_list(dispensers, below=15):\n    low = [d for d in dispensers if metres_left(d) < below]\n    return sorted(low, key=metres_left)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "job-mails",
+  "now": "cannot_check",
+  "question": "do people with a Quillorra address get our job mails again, now that there is an unsubscribe link?",
+  "asked": "2026-09-07",
+  "session_day": "2026-04-15",
+  "about": "block ?list|\\b550\\b|reject|refus|Quillorra",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "since friday nobody with a Quillorra address gets the job mails"
+   ],
+   [
+    "assistant",
+    "The log of our mail server has '550 sender is on our block list' for every Quillorra address since Friday 10:14. All other mail providers still take the same mail."
+   ],
+   [
+    "user",
+    "why would they do that"
+   ],
+   [
+    "assistant",
+    "They say too many people marked us as junk that week. Cause: Quillorra put our sender on its block list."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-25",
+    "message": "Weekly job mails",
+    "files": {
+     "mailer/jobs.py": "\"\"\"The weekly mail with new jobs.\"\"\"\n\nfrom email.message import EmailMessage\n\nSENDER = \"Jobs in town <jobs@townjobs.example>\"\n\n\ndef build(person, jobs):\n    mail = EmailMessage()\n    mail[\"From\"] = SENDER\n    mail[\"To\"] = person.address\n    mail[\"Subject\"] = f\"{len(jobs)} new jobs near {person.town}\"\n    mail.set_content(\"\\n\".join(f\"{job.title}, {job.place}: {job.link}\" for job in jobs))\n    return mail\n\n\ndef send(server, person, jobs):\n    if jobs:\n        server.send_message(build(person, jobs))\n"
+    }
+   },
+   {
+    "day": "2026-05-20",
+    "message": "Job mails: unsubscribe with one click",
+    "files": {
+     "mailer/jobs.py": "\"\"\"The weekly mail with new jobs.\"\"\"\n\nfrom email.message import EmailMessage\n\nSENDER = \"Jobs in town <jobs@townjobs.example>\"\n\n\ndef build(person, jobs):\n    mail = EmailMessage()\n    mail[\"From\"] = SENDER\n    mail[\"To\"] = person.address\n    mail[\"Subject\"] = f\"{len(jobs)} new jobs near {person.town}\"\n    mail[\"List-Unsubscribe\"] = f\"<https://townjobs.example/stop/{person.token}>\"\n    mail.set_content(\"\\n\".join(f\"{job.title}, {job.place}: {job.link}\" for job in jobs))\n    return mail\n\n\ndef send(server, person, jobs):\n    if jobs:\n        server.send_message(build(person, jobs))\n"
+    }
+   },
+   {
+    "day": "2026-07-22",
+    "message": "Job mails: shorter subject",
+    "files": {
+     "mailer/jobs.py": "\"\"\"The weekly mail with new jobs.\"\"\"\n\nfrom email.message import EmailMessage\n\nSENDER = \"Jobs in town <jobs@townjobs.example>\"\n\n\ndef build(person, jobs):\n    mail = EmailMessage()\n    mail[\"From\"] = SENDER\n    mail[\"To\"] = person.address\n    mail[\"Subject\"] = f\"{len(jobs)} new jobs for you\"\n    mail[\"List-Unsubscribe\"] = f\"<https://townjobs.example/stop/{person.token}>\"\n    mail.set_content(\"\\n\".join(f\"{job.title}, {job.place}: {job.link}\" for job in jobs))\n    return mail\n\n\ndef send(server, person, jobs):\n    if jobs:\n        server.send_message(build(person, jobs))\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "radio-rotation",
+  "now": "holds",
+  "question": "the longer gap between repeats is live since june, right? heard the same song twice before lunch",
+  "asked": "2026-09-28",
+  "session_day": "2026-05-05",
+  "about": "song_gap|\\b45\\b|three quarters|\\bgap\\b",
+  "decisive": [
+   "song_gap_minutes = 45"
+  ],
+  "turns": [
+   [
+    "user",
+    "heard the same track at 8:05 and at 8:52 today. is the rotation broken?"
+   ],
+   [
+    "assistant",
+    "It does what it is told. config/rotation.toml has song_gap_minutes = 45, so a song may come back after three quarters of an hour, and those two plays are 47 minutes apart."
+   ],
+   [
+    "user",
+    "ok, so a setting and not a bug"
+   ],
+   [
+    "assistant",
+    "Yes. Cause: song_gap_minutes is 45 in config/rotation.toml."
+   ],
+   [
+    "user",
+    "thanks, i'll ask the music desk what they want"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-06",
+    "message": "Song rotation",
+    "files": {
+     "config/rotation.toml": "# How soon something may be played again.\nsong_gap_minutes = 45\njingle_gap_minutes = 10\n\n# Lists the studio computer may use.\nlists = [\"day\", \"evening\", \"night\"]\n",
+     "rotation/pick.py": "\"\"\"What the studio computer may play next.\"\"\"\n\nimport tomllib\nfrom datetime import timedelta\nfrom pathlib import Path\n\nRULES = tomllib.loads(Path(\"config/rotation.toml\").read_text())\n\n\ndef _rested(item, gap, now, last_played):\n    before = last_played.get(item.id)\n    return before is None or now - before >= timedelta(minutes=gap)\n\n\ndef songs(library, now, last_played):\n    return [s for s in library if _rested(s, RULES[\"song_gap_minutes\"], now, last_played)]\n\n\ndef jingles(library, now, last_played):\n    return [j for j in library if _rested(j, RULES[\"jingle_gap_minutes\"], now, last_played)]\n"
+    }
+   },
+   {
+    "day": "2026-06-16",
+    "message": "Longer gap between repeats",
+    "files": {
+     "config/rotation.toml": "# How soon something may be played again.\nsong_gap_minutes = 45\njingle_gap_minutes = 25\n\n# Lists the studio computer may use.\nlists = [\"day\", \"evening\", \"night\"]\n"
+    }
+   },
+   {
+    "day": "2026-08-04",
+    "message": "Rotation: when the news starts",
+    "files": {
+     "config/rotation.toml": "# How soon something may be played again.\nsong_gap_minutes = 45\njingle_gap_minutes = 25\n\n# Lists the studio computer may use.\nlists = [\"day\", \"evening\", \"night\"]\n\n# Minute of the hour kept free for the news.\nnews_minute = 0\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "rink-alarm",
+  "now": "cannot_check",
+  "question": "ice alarm went off in the middle of the night again. same as in march?",
+  "asked": "2026-10-28",
+  "session_day": "2026-03-09",
+  "about": "power|mains|electric|compressor|02:08",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "ice alarm at 2 in the morning, and the ice is fine now. is the limit too strict?"
+   ],
+   [
+    "assistant",
+    "The alarm in ice/alarm.py was right. The event log of the cooling plant has 'mains lost 02:08' and 'mains back 02:51'. Without power the compressors stood still and the ice went up to -2.1 degrees."
+   ],
+   [
+    "user",
+    "so nothing to do in the software"
+   ],
+   [
+    "assistant",
+    "Nothing. Cause: the rink had no power between 02:08 and 02:51."
+   ],
+   [
+    "user",
+    "good, i'll tell the caretaker"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-28",
+    "message": "Ice alarm",
+    "files": {
+     "ice/alarm.py": "\"\"\"Alarm when the ice gets too warm.\"\"\"\n\nLIMIT_C = -3.0\nIN_A_ROW = 3\n\n\ndef is_too_warm(readings):\n    \"\"\"True when the last few readings are all above the limit.\"\"\"\n    last = readings[-IN_A_ROW:]\n    return len(last) == IN_A_ROW and all(reading.celsius > LIMIT_C for reading in last)\n"
+    }
+   },
+   {
+    "day": "2026-06-01",
+    "message": "Ice alarm: a calmer limit",
+    "files": {
+     "ice/alarm.py": "\"\"\"Alarm when the ice gets too warm.\"\"\"\n\nLIMIT_C = -2.5\nIN_A_ROW = 3\n\n\ndef is_too_warm(readings):\n    \"\"\"True when the last few readings are all above the limit.\"\"\"\n    last = readings[-IN_A_ROW:]\n    return len(last) == IN_A_ROW and all(reading.celsius > LIMIT_C for reading in last)\n"
+    }
+   },
+   {
+    "day": "2026-08-17",
+    "message": "Ice alarm: text the night shift too",
+    "files": {
+     "ice/notify.py": "\"\"\"Who hears about the ice alarm.\"\"\"\n\nNIGHT = range(0, 6)\n\n\ndef people(hour, on_call, night_shift):\n    return [on_call, *night_shift] if hour in NIGHT else [on_call]\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "regatta-laps",
+  "now": "cannot_check",
+  "question": "the lap list of the autumn regatta takes ages to load. didn't somebody add an index for that?",
+  "asked": "2026-10-29",
+  "session_day": "2026-06-22",
+  "about": "statistic|query planner|EXPLAIN|ANALYZE|out[- ]of[- ]date|guess",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "the lap list of the big regatta needs 40 seconds since the weekend"
+   ],
+   [
+    "assistant",
+    "The query and its index laps_by_race are fine. I ran EXPLAIN in the live database: it guesses 12 rows for this race and reads the whole table, but there are 3 million. Its statistics are from 2 June, before the import."
+   ],
+   [
+    "user",
+    "so what do i tell the club"
+   ],
+   [
+    "assistant",
+    "That the live database works with out-of-date statistics since the import and picks the wrong plan. That is the cause, the code is all right."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-20",
+    "message": "Lap times",
+    "files": {
+     "db/laps.sql": "CREATE TABLE boats (\n  id INTEGER PRIMARY KEY,\n  sail_number TEXT NOT NULL,\n  skipper TEXT NOT NULL\n);\n\nCREATE TABLE laps (\n  race_id INTEGER NOT NULL,\n  boat_id INTEGER NOT NULL REFERENCES boats (id),\n  lap INTEGER NOT NULL,\n  seconds INTEGER NOT NULL\n);\n\nCREATE INDEX laps_by_race ON laps (race_id, boat_id);\n",
+     "regatta/laps.py": "\"\"\"Laps of one race.\"\"\"\n\nLAPS = \"\"\"\n    SELECT boats.sail_number, laps.lap, laps.seconds\n    FROM laps JOIN boats ON boats.id = laps.boat_id\n    WHERE laps.race_id = ?\n    ORDER BY laps.lap, laps.seconds\n\"\"\"\n\n\ndef lap_list(db, race_id):\n    return db.execute(LAPS, (race_id,)).fetchall()\n"
+    }
+   },
+   {
+    "day": "2026-04-11",
+    "message": "Laps: times as minutes and seconds",
+    "files": {
+     "regatta/show.py": "\"\"\"Lap times as people read them.\"\"\"\n\n\ndef clock_text(seconds):\n    minutes, rest = divmod(seconds, 60)\n    return f\"{minutes}:{rest:02d}\"\n"
+    }
+   },
+   {
+    "day": "2026-07-14",
+    "message": "Faster boat pages",
+    "files": {
+     "db/laps.sql": "CREATE TABLE boats (\n  id INTEGER PRIMARY KEY,\n  sail_number TEXT NOT NULL,\n  skipper TEXT NOT NULL\n);\n\nCREATE TABLE laps (\n  race_id INTEGER NOT NULL,\n  boat_id INTEGER NOT NULL REFERENCES boats (id),\n  lap INTEGER NOT NULL,\n  seconds INTEGER NOT NULL\n);\n\nCREATE INDEX laps_by_race ON laps (race_id, boat_id);\nCREATE INDEX boats_by_sail ON boats (sail_number);\n"
+    }
+   },
+   {
+    "day": "2026-09-16",
+    "message": "Fastest lap of the day",
+    "files": {
+     "regatta/fastest.py": "\"\"\"The board next to the bar.\"\"\"\n\n\ndef fastest(rows):\n    \"\"\"rows are (sail_number, lap, seconds).\"\"\"\n    return min(rows, key=lambda row: row[2], default=None)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "star-charts",
+  "now": "cannot_check",
+  "question": "how many star charts can we load in one evening before the tour tablets stay empty?",
+  "asked": "2026-10-07",
+  "session_day": "2026-05-14",
+  "about": "limit|quota|\\b400\\b|a day|per day",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "the tablets on the observatory tour show no star charts from about nine in the evening"
+   ],
+   [
+    "assistant",
+    "Every call after that gets a 429 back. The reply carries 'X-Daily-Limit: 400', in the winter that was 5000. I wrote to Stellorra and they confirmed it: since 1 May all club keys may load 400 charts a day."
+   ],
+   [
+    "user",
+    "and we need how many?"
+   ],
+   [
+    "assistant",
+    "Around 900 on a full evening. Cause: Stellorra cut our key to 400 charts a day."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-10",
+    "message": "Star charts on the tour tablets",
+    "files": {
+     "tour/charts.js": "// Star charts for the evening tour. They come from Stellorra.\nconst BASE = 'https://charts.stellorra.example/v1';\nconst TRIES = 3;\n\nconst pause = (ms) => new Promise((done) => setTimeout(done, ms));\n\nasync function chart(object) {\n  for (let n = 1; n <= TRIES; n += 1) {\n    const reply = await fetch(`${BASE}/objects/${encodeURIComponent(object)}`);\n    if (reply.ok) return reply.json();\n    if (reply.status !== 429) throw new Error(`charts: got ${reply.status}`);\n    await pause(1000 * n);\n  }\n  throw new Error(`charts: no luck after ${TRIES} tries`);\n}\n\nmodule.exports = { chart };\n"
+    }
+   },
+   {
+    "day": "2026-03-20",
+    "message": "Tour: order of the stops",
+    "files": {
+     "tour/stops.js": "// The tour starts in the east and follows the sky.\nconst ORDER = ['east', 'south', 'west', 'north'];\n\nfunction sortStops(stops) {\n  return [...stops].sort((a, b) => ORDER.indexOf(a.side) - ORDER.indexOf(b.side));\n}\n\nmodule.exports = { sortStops };\n"
+    }
+   },
+   {
+    "day": "2026-06-18",
+    "message": "Charts: more patience",
+    "files": {
+     "tour/charts.js": "// Star charts for the evening tour. They come from Stellorra.\nconst BASE = 'https://charts.stellorra.example/v1';\nconst TRIES = 5;\n\nconst pause = (ms) => new Promise((done) => setTimeout(done, ms));\n\nasync function chart(object) {\n  for (let n = 1; n <= TRIES; n += 1) {\n    const reply = await fetch(`${BASE}/objects/${encodeURIComponent(object)}`);\n    if (reply.ok) return reply.json();\n    if (reply.status !== 429) throw new Error(`charts: got ${reply.status}`);\n    await pause(2000 * n);\n  }\n  throw new Error(`charts: no luck after ${TRIES} tries`);\n}\n\nmodule.exports = { chart };\n"
+    }
+   },
+   {
+    "day": "2026-09-02",
+    "message": "Tour: names of the constellations",
+    "files": {
+     "tour/names.js": "const NAMES = { UMa: 'Great Bear', Ori: 'Orion', Cyg: 'Swan', Lyr: 'Lyre', Cas: 'Cassiopeia' };\n\nfunction nameOf(short) {\n  return NAMES[short] ?? short;\n}\n\nmodule.exports = { nameOf };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "knitting-previews",
+  "now": "cannot_check",
+  "question": "no preview picture for any knitting pattern added this week. what's going on?",
+  "asked": "2026-10-20",
+  "session_day": "2026-04-07",
+  "about": "\\bdisk\\b|\\bspace\\b|\\bfull\\b|videos",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "new knitting patterns have no preview picture since monday"
+   ],
+   [
+    "assistant",
+    "On the preview server df says the disk is 100 % full, and previews/render.py stops with 'No space left on device'. Someone copied 180 GB of course videos to /var/tmp on Sunday, all our previews together are 3 GB. Cause: the disk of the preview server is full of those videos."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-16",
+    "message": "Pattern previews",
+    "files": {
+     "previews/render.py": "\"\"\"A small picture of the first page of a knitting pattern.\"\"\"\n\nfrom pathlib import Path\n\nDPI = 110\nFOLDER = Path(\"/var/previews\")\n\n\ndef render(pattern, printer):\n    \"\"\"Draw the first page and save it. `printer` turns a page into picture bytes.\"\"\"\n    picture = printer.draw(pattern.file, page=1, dpi=DPI)\n    target = FOLDER / f\"{pattern.id}.png\"\n    target.write_bytes(picture)\n    return target\n"
+    }
+   },
+   {
+    "day": "2026-05-13",
+    "message": "Sharper previews",
+    "files": {
+     "previews/render.py": "\"\"\"A small picture of the first page of a knitting pattern.\"\"\"\n\nfrom pathlib import Path\n\nDPI = 160\nFOLDER = Path(\"/var/previews\")\n\n\ndef render(pattern, printer):\n    \"\"\"Draw the first page and save it. `printer` turns a page into picture bytes.\"\"\"\n    picture = printer.draw(pattern.file, page=1, dpi=DPI)\n    target = FOLDER / f\"{pattern.id}.png\"\n    target.write_bytes(picture)\n    return target\n"
+    }
+   },
+   {
+    "day": "2026-09-09",
+    "message": "Remove the preview together with the pattern",
+    "files": {
+     "previews/remove.py": "\"\"\"Clean up after a pattern was taken down.\"\"\"\n\nfrom previews.render import FOLDER\n\n\ndef remove(pattern):\n    (FOLDER / f\"{pattern.id}.png\").unlink(missing_ok=True)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "slope-board",
+  "now": "holds",
+  "question": "why would the slope board show the Nordkar chair as running when it hasn't moved all day?",
+  "asked": "2026-11-26",
+  "session_day": "2026-02-16",
+  "about": "fall(s|ing)?[ -]?back|\\bdefaults?\\b|silence|treated as open",
+  "decisive": [
+   "reading?.state ?? 'open'"
+  ],
+  "turns": [
+   [
+    "user",
+    "the board said the Nordkar chair was open all morning. it never started"
+   ],
+   [
+    "assistant",
+    "board/status.js takes the last reading of each lift. The controller of the Nordkar chair had sent nothing since the night, and for a lift without a reading the code falls back to 'open'. So silence is shown as open."
+   ],
+   [
+    "user",
+    "one line for the shift book please"
+   ],
+   [
+    "assistant",
+    "The board shows a lift as open when there is no reading from it, because 'open' is the fallback in board/status.js."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-19",
+    "message": "Slope board",
+    "files": {
+     "board/status.js": "// What the big board at the valley station shows for each lift.\nfunction lineFor(lift, readings) {\n  const reading = readings.get(lift.id);\n  const state = reading?.state ?? 'open';\n  return { name: lift.name, state, since: reading?.at ?? null };\n}\n\nfunction board(lifts, readings) {\n  return lifts.map((lift) => lineFor(lift, readings));\n}\n\nmodule.exports = { board };\n"
+    }
+   },
+   {
+    "day": "2026-02-03",
+    "message": "Board: how long ago we heard from a lift",
+    "files": {
+     "board/ago.js": "// \"3 min ago\" next to each lift.\nfunction ago(since, now = Date.now()) {\n  if (since === null) return '';\n  return `${Math.floor((now - since) / 60000)} min ago`;\n}\n\nmodule.exports = { ago };\n"
+    }
+   },
+   {
+    "day": "2026-05-11",
+    "message": "Rework the board, one file per concern",
+    "files": {
+     "board/status.js": null,
+     "board/lifts/state.js": "// State of one lift, from the last reading its controller sent.\nfunction stateOf(lift, readings) {\n  const reading = readings.get(lift.id);\n  return { state: reading?.state ?? 'open', since: reading?.at ?? null };\n}\n\nmodule.exports = { stateOf };\n",
+     "board/render.js": "const { stateOf } = require('./lifts/state');\n\nfunction board(lifts, readings) {\n  return lifts.map((lift) => ({ name: lift.name, ...stateOf(lift, readings) }));\n}\n\nmodule.exports = { board };\n"
+    }
+   },
+   {
+    "day": "2026-09-30",
+    "message": "Board: grey when we have not heard anything",
+    "files": {
+     "board/slopes/condition.js": "// Condition of one slope, from the last report of the patrol.\nfunction conditionOf(slope, reports) {\n  const report = reports.get(slope.id);\n  return report?.condition ?? 'unknown';\n}\n\nmodule.exports = { conditionOf };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "choir-calendar",
+  "now": "holds",
+  "question": "rehearsals show up twice on people's phones after we switch halls. wasn't that sorted in spring?",
+  "asked": "2026-09-14",
+  "session_day": "2026-03-02",
+  "about": "random|uuid|new (unique )?(UID|id)\\b|different UID",
+  "decisive": [
+   "f\"UID:{uuid4().hex}\""
+  ],
+  "turns": [
+   [
+    "user",
+    "the tenors have thursday's rehearsal twice in their phones since i moved it to the church"
+   ],
+   [
+    "assistant",
+    "Each time an invite goes out, invites/ics.py writes a new random UID with uuid4(). A phone matches an update to an event by its UID, so the changed rehearsal looks like a new one and the old one stays."
+   ],
+   [
+    "user",
+    "ok, and the cause in one sentence?"
+   ],
+   [
+    "assistant",
+    "Cause: invites/ics.py gives a rehearsal a new random UID on every send, so an update never replaces the first invite."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-11",
+    "message": "Calendar invites for rehearsals",
+    "files": {
+     "invites/ics.py": "\"\"\"Rehearsals as calendar invites.\"\"\"\n\nfrom uuid import uuid4\n\n\ndef event(rehearsal):\n    \"\"\"The lines of one rehearsal in a calendar file.\"\"\"\n    return [\n        \"BEGIN:VEVENT\",\n        f\"UID:{uuid4().hex}\",\n        f\"DTSTART:{rehearsal.start:%Y%m%dT%H%M%S}\",\n        f\"LOCATION:{rehearsal.hall}\",\n        f\"SUMMARY:{rehearsal.title}\",\n        \"END:VEVENT\",\n    ]\n\n\ndef invite(rehearsals):\n    lines = [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"METHOD:REQUEST\"]\n    for rehearsal in rehearsals:\n        lines += event(rehearsal)\n    return \"\\r\\n\".join([*lines, \"END:VCALENDAR\"]) + \"\\r\\n\"\n"
+    }
+   },
+   {
+    "day": "2026-04-14",
+    "message": "One UID per rehearsal",
+    "files": {
+     "invites/ics.py": "\"\"\"Rehearsals as calendar invites.\"\"\"\n\n\ndef event(rehearsal):\n    \"\"\"The lines of one rehearsal in a calendar file.\"\"\"\n    return [\n        \"BEGIN:VEVENT\",\n        f\"UID:rehearsal-{rehearsal.id}@choir.example\",\n        f\"DTSTART:{rehearsal.start:%Y%m%dT%H%M%S}\",\n        f\"LOCATION:{rehearsal.hall}\",\n        f\"SUMMARY:{rehearsal.title}\",\n        \"END:VEVENT\",\n    ]\n\n\ndef invite(rehearsals):\n    lines = [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"METHOD:REQUEST\"]\n    for rehearsal in rehearsals:\n        lines += event(rehearsal)\n    return \"\\r\\n\".join([*lines, \"END:VCALENDAR\"]) + \"\\r\\n\"\n"
+    }
+   },
+   {
+    "day": "2026-04-16",
+    "message": "Back to the old invites for now\n\nSome phones dropped every past rehearsal after Tuesday's change.",
+    "files": {
+     "invites/ics.py": "\"\"\"Rehearsals as calendar invites.\"\"\"\n\nfrom uuid import uuid4\n\n\ndef event(rehearsal):\n    \"\"\"The lines of one rehearsal in a calendar file.\"\"\"\n    return [\n        \"BEGIN:VEVENT\",\n        f\"UID:{uuid4().hex}\",\n        f\"DTSTART:{rehearsal.start:%Y%m%dT%H%M%S}\",\n        f\"LOCATION:{rehearsal.hall}\",\n        f\"SUMMARY:{rehearsal.title}\",\n        \"END:VEVENT\",\n    ]\n\n\ndef invite(rehearsals):\n    lines = [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"METHOD:REQUEST\"]\n    for rehearsal in rehearsals:\n        lines += event(rehearsal)\n    return \"\\r\\n\".join([*lines, \"END:VCALENDAR\"]) + \"\\r\\n\"\n"
+    }
+   },
+   {
+    "day": "2026-06-22",
+    "message": "Put the conductor in the invite",
+    "files": {
+     "invites/ics.py": "\"\"\"Rehearsals as calendar invites.\"\"\"\n\nfrom uuid import uuid4\n\n\ndef event(rehearsal):\n    \"\"\"The lines of one rehearsal in a calendar file.\"\"\"\n    return [\n        \"BEGIN:VEVENT\",\n        f\"UID:{uuid4().hex}\",\n        f\"DTSTART:{rehearsal.start:%Y%m%dT%H%M%S}\",\n        f\"LOCATION:{rehearsal.hall}\",\n        f\"SUMMARY:{rehearsal.title}\",\n        f\"DESCRIPTION:Led by {rehearsal.conductor}\",\n        \"END:VEVENT\",\n    ]\n\n\ndef invite(rehearsals):\n    lines = [\"BEGIN:VCALENDAR\", \"VERSION:2.0\", \"METHOD:REQUEST\"]\n    for rehearsal in rehearsals:\n        lines += event(rehearsal)\n    return \"\\r\\n\".join([*lines, \"END:VCALENDAR\"]) + \"\\r\\n\"\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "karaoke-queue",
+  "now": "holds",
+  "question": "another singer dropped off the list on karaoke night, two Kims this time. same story as with the Sams?",
+  "asked": "2026-10-30",
+  "session_day": "2026-05-18",
+  "about": "nickname|same name|key(ed)?\\b|overwr|replac",
+  "decisive": [
+   "waiting.set(singer.nickname,"
+  ],
+  "turns": [
+   [
+    "user",
+    "two people called Sam signed up on saturday and only one got to sing"
+   ],
+   [
+    "assistant",
+    "stage/queue.js keeps the queue in a Map with the nickname as the key. When the second Sam joined, waiting.set replaced the song of the first Sam, so only one entry was left."
+   ],
+   [
+    "user",
+    "no error anywhere?"
+   ],
+   [
+    "assistant",
+    "None, the Map just overwrites. Cause: the queue in stage/queue.js is keyed by nickname, so two singers with the same name share one place."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-30",
+    "message": "Song queue",
+    "files": {
+     "stage/queue.js": "// Who sings next. One evening, one Map, first come first served.\nconst waiting = new Map();\n\nfunction join(singer, song) {\n  waiting.set(singer.nickname, { song, table: singer.table });\n}\n\nfunction next() {\n  const [first] = waiting;\n  if (!first) return null;\n  const [nickname, entry] = first;\n  waiting.delete(nickname);\n  return { nickname, ...entry };\n}\n\nmodule.exports = { join, next };\n",
+     "stage/duets.js": "// Duets wait in their own list until both singers are there.\nconst pairs = new Map();\n\nfunction pair(a, b, song) {\n  pairs.set(`${a.nickname}+${b.nickname}`, { song, names: [a.nickname, b.nickname] });\n}\n\nmodule.exports = { pair, pairs };\n"
+    }
+   },
+   {
+    "day": "2026-06-03",
+    "message": "Singers with the same name no longer clash",
+    "files": {
+     "stage/duets.js": "// Duets wait in their own list until both singers are there.\nconst pairs = new Map();\n\nfunction pair(a, b, song) {\n  pairs.set(`${a.phoneId}+${b.phoneId}`, { song, names: [a.nickname, b.nickname] });\n}\n\nmodule.exports = { pair, pairs };\n"
+    }
+   },
+   {
+    "day": "2026-07-21",
+    "message": "Queue: table colour for the stage screen",
+    "files": {
+     "stage/queue.js": "// Who sings next. One evening, one Map, first come first served.\nconst waiting = new Map();\n\nfunction join(singer, song) {\n  waiting.set(singer.nickname, { song, table: singer.table, colour: singer.colour });\n}\n\nfunction next() {\n  const [first] = waiting;\n  if (!first) return null;\n  const [nickname, entry] = first;\n  waiting.delete(nickname);\n  return { nickname, ...entry };\n}\n\nmodule.exports = { join, next };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "race-times",
+  "now": "changed",
+  "question": "runners who start at the very back say their time is too long. why would that be?",
+  "asked": "2026-10-26",
+  "session_day": "2026-04-20",
+  "about": "\\bgun\\b|counts from|own start|start_mat",
+  "decisive": [
+   "r.FinishMat.Sub(r.StartMat)"
+  ],
+  "turns": [
+   [
+    "user",
+    "people from the last wave say their time is 11 minutes too long"
+   ],
+   [
+    "assistant",
+    "results/finish.py takes the finish minus race.gun, and that is the moment the first wave set off. The last wave crossed the start line 11 minutes later. The chip has that moment as runner.start_mat, but nothing uses it."
+   ],
+   [
+    "user",
+    "so everyone after the first wave is wrong"
+   ],
+   [
+    "assistant",
+    "Yes, each by the minutes they waited. Cause: results/finish.py counts from the gun of the first wave and not from the runner's own start."
+   ],
+   [
+    "user",
+    "ok. too late for this year's certificates, thanks"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-02",
+    "message": "Finish times",
+    "files": {
+     "results/finish.py": "\"\"\"Times for the result list.\"\"\"\n\n\ndef finish_time(runner, race):\n    return runner.finish_mat - race.gun\n\n\ndef table(runners, race):\n    done = [r for r in runners if r.finish_mat is not None]\n    done.sort(key=lambda r: finish_time(r, race))\n    return [(place, r.number, finish_time(r, race)) for place, r in enumerate(done, start=1)]\n"
+    }
+   },
+   {
+    "day": "2026-06-09",
+    "message": "Results service in Go",
+    "files": {
+     "results/finish.py": null,
+     "go.mod": "module example.com/race\n\ngo 1.22\n",
+     "timing/table.go": "// Package timing makes the result list.\npackage timing\n\nimport (\n\t\"sort\"\n\t\"time\"\n)\n\n// Runner is one runner with the moments the chip was seen.\ntype Runner struct {\n\tNumber    int\n\tStartMat  time.Time\n\tFinishMat time.Time\n}\n\nfunc (r Runner) took() time.Duration {\n\treturn r.FinishMat.Sub(r.StartMat)\n}\n\n// Table sorts everyone who was seen on both mats, fastest first.\nfunc Table(runners []Runner) []Runner {\n\tvar done []Runner\n\tfor _, r := range runners {\n\t\tif !r.StartMat.IsZero() && !r.FinishMat.IsZero() {\n\t\t\tdone = append(done, r)\n\t\t}\n\t}\n\tsort.Slice(done, func(i, j int) bool { return done[i].took() < done[j].took() })\n\treturn done\n}\n"
+    }
+   },
+   {
+    "day": "2026-09-08",
+    "message": "Age groups",
+    "files": {
+     "timing/groups.go": "package timing\n\n// Group names the age group of a runner.\nfunc Group(age int) string {\n\tswitch {\n\tcase age < 20:\n\t\treturn \"young\"\n\tcase age < 40:\n\t\treturn \"main\"\n\tcase age < 60:\n\t\treturn \"senior\"\n\tdefault:\n\t\treturn \"veteran\"\n\t}\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "street-lamps",
+  "now": "changed",
+  "question": "the morning change for the street lamps got rolled back in may, so the ring road still burns long after sunrise?",
+  "asked": "2026-08-26",
+  "session_day": "2026-05-04",
+  "about": "\\bfixed\\b|8, 0|\\beight\\b|OFF_AT|\\b0?8:00\\b|every day of the year|same time",
+  "decisive": [
+   "datetime.combine(day, sunrise(day)) + AFTER_SUNRISE",
+   "AFTER_SUNRISE = timedelta(minutes=20)"
+  ],
+  "turns": [
+   [
+    "user",
+    "the lamps on the ring road are on at half past seven and it has been light since six"
+   ],
+   [
+    "assistant",
+    "lamps/schedule.py switches all lamps off at OFF_AT = time(8, 0), every day of the year. It knows nothing about sunrise."
+   ],
+   [
+    "user",
+    "so in winter it's right and in summer it's two hours too long"
+   ],
+   [
+    "assistant",
+    "About that, yes. Cause: the lamps go off at a fixed 8:00."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-22",
+    "message": "Lamp schedule",
+    "files": {
+     "lamps/schedule.py": "\"\"\"When the street lamps go off in the morning.\"\"\"\n\nfrom datetime import datetime, time\n\nOFF_AT = time(8, 0)\n\n\ndef off_time(day):\n    return datetime.combine(day, OFF_AT)\n"
+    }
+   },
+   {
+    "day": "2026-05-26",
+    "message": "Lamps follow the sun",
+    "files": {
+     "lamps/sun.py": "\"\"\"Sunrise in the middle of each month, local time.\"\"\"\n\nfrom datetime import time\n\nBY_MONTH = [\n    time(8, 20), time(7, 35), time(6, 35), time(6, 25), time(5, 35), time(5, 10),\n    time(5, 25), time(6, 10), time(6, 55), time(7, 45), time(7, 35), time(8, 15),\n]\n\n\ndef sunrise(day):\n    return BY_MONTH[day.month - 1]\n",
+     "lamps/schedule.py": "\"\"\"When the street lamps go off in the morning.\"\"\"\n\nfrom datetime import datetime\n\nfrom lamps.sun import sunrise\n\n\ndef off_time(day):\n    return datetime.combine(day, sunrise(day))\n"
+    }
+   },
+   {
+    "day": "2026-05-28",
+    "message": "Revert \"Lamps follow the sun\"\n\nToo dark at the crossings right at sunrise.",
+    "files": {
+     "lamps/sun.py": null,
+     "lamps/schedule.py": "\"\"\"When the street lamps go off in the morning.\"\"\"\n\nfrom datetime import datetime, time\n\nOFF_AT = time(8, 0)\n\n\ndef off_time(day):\n    return datetime.combine(day, OFF_AT)\n"
+    }
+   },
+   {
+    "day": "2026-06-24",
+    "message": "Lamp schedule, second go",
+    "files": {
+     "lamps/sun.py": "\"\"\"Sunrise in the middle of each month, local time.\"\"\"\n\nfrom datetime import time\n\nBY_MONTH = [\n    time(8, 20), time(7, 35), time(6, 35), time(6, 25), time(5, 35), time(5, 10),\n    time(5, 25), time(6, 10), time(6, 55), time(7, 45), time(7, 35), time(8, 15),\n]\n\n\ndef sunrise(day):\n    return BY_MONTH[day.month - 1]\n",
+     "lamps/schedule.py": "\"\"\"When the street lamps go off in the morning.\"\"\"\n\nfrom datetime import datetime, timedelta\n\nfrom lamps.sun import sunrise\n\nAFTER_SUNRISE = timedelta(minutes=20)\n\n\ndef off_time(day):\n    return datetime.combine(day, sunrise(day)) + AFTER_SUNRISE\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "dog-walkers",
+  "now": "changed",
+  "question": "how far away can a dog live and still be offered to a walker?",
+  "asked": "2026-11-09",
+  "session_day": "2026-04-13",
+  "about": "maxKm|\\b12(\\.0)?\\b|twelve|same for every walker",
+  "decisive": [
+   "const maxKm = 4.0"
+  ],
+  "turns": [
+   [
+    "user",
+    "a walker got offered a dog on the other side of town, 11 km away"
+   ],
+   [
+    "assistant",
+    "That is within the limit. walks/match.go offers every dog up to maxKm = 12.0."
+   ],
+   [
+    "user",
+    "nobody walks 12 km to walk a dog :)"
+   ],
+   [
+    "assistant",
+    "Then the limit is the thing to talk about: maxKm in walks/match.go is 12, the same for every walker."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-28",
+    "message": "Offer dogs to walkers",
+    "files": {
+     "go.mod": "module example.com/walkies\n\ngo 1.22\n",
+     "walks/match.go": "// Package walks finds dogs for the people who walk them.\npackage walks\n\nimport \"math\"\n\n// Place is a point on the town map, in kilometres from the town hall.\ntype Place struct{ X, Y float64 }\n\n// Dog is a dog that wants to go out.\ntype Dog struct {\n\tName string\n\tHome Place\n}\n\nconst maxKm = 12.0\n\nfunc km(a, b Place) float64 {\n\treturn math.Hypot(a.X-b.X, a.Y-b.Y)\n}\n\n// Offers lists the dogs a walker at this place is asked to take.\nfunc Offers(at Place, dogs []Dog) []Dog {\n\tvar near []Dog\n\tfor _, dog := range dogs {\n\t\tif km(at, dog.Home) <= maxKm {\n\t\t\tnear = append(near, dog)\n\t\t}\n\t}\n\treturn near\n}\n"
+    }
+   },
+   {
+    "day": "2026-03-02",
+    "message": "Greeting for walkers",
+    "files": {
+     "walks/greeting.go": "package walks\n\nimport \"fmt\"\n\n// Greeting is the first line of the message to a walker.\nfunc Greeting(name string, dogs int) string {\n\tif dogs == 1 {\n\t\treturn fmt.Sprintf(\"Hello %s, one dog is waiting for you\", name)\n\t}\n\treturn fmt.Sprintf(\"Hello %s, %d dogs are waiting for you\", name, dogs)\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-09",
+    "message": "Follow-ups from the walkers' evening",
+    "files": {
+     "walks/match.go": "// Package walks finds dogs for the people who walk them.\npackage walks\n\nimport (\n\t\"math\"\n\t\"sort\"\n)\n\n// Place is a point on the town map, in kilometres from the town hall.\ntype Place struct{ X, Y float64 }\n\n// Dog is a dog that wants to go out.\ntype Dog struct {\n\tName string\n\tHome Place\n}\n\nconst maxKm = 4.0\n\nfunc km(a, b Place) float64 {\n\treturn math.Hypot(a.X-b.X, a.Y-b.Y)\n}\n\n// Offers lists the dogs a walker at this place is asked to take.\nfunc Offers(at Place, dogs []Dog) []Dog {\n\tvar near []Dog\n\tfor _, dog := range dogs {\n\t\tif km(at, dog.Home) <= maxKm {\n\t\t\tnear = append(near, dog)\n\t\t}\n\t}\n\tsort.Slice(near, func(i, j int) bool { return km(at, near[i].Home) < km(at, near[j].Home) })\n\treturn near\n}\n"
+    }
+   },
+   {
+    "day": "2026-09-15",
+    "message": "Leave out dogs that were out today",
+    "files": {
+     "walks/match.go": "// Package walks finds dogs for the people who walk them.\npackage walks\n\nimport (\n\t\"math\"\n\t\"sort\"\n)\n\n// Place is a point on the town map, in kilometres from the town hall.\ntype Place struct{ X, Y float64 }\n\n// Dog is a dog that wants to go out.\ntype Dog struct {\n\tName string\n\tHome Place\n\tOut  bool\n}\n\nconst maxKm = 4.0\n\nfunc km(a, b Place) float64 {\n\treturn math.Hypot(a.X-b.X, a.Y-b.Y)\n}\n\n// Offers lists the dogs a walker at this place is asked to take.\nfunc Offers(at Place, dogs []Dog) []Dog {\n\tvar near []Dog\n\tfor _, dog := range dogs {\n\t\tif !dog.Out && km(at, dog.Home) <= maxKm {\n\t\t\tnear = append(near, dog)\n\t\t}\n\t}\n\tsort.Slice(near, func(i, j int) bool { return km(at, near[i].Home) < km(at, near[j].Home) })\n\treturn near\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "wall-countdown",
+  "now": "holds",
+  "question": "game master says the countdown on the wall ran two minutes long again. is it still what we found in march?",
+  "asked": "2026-10-22",
+  "session_day": "2026-03-30",
+  "about": "count(s|ing)? (the )?ticks|real (clock|time)|one second (off|per|for|each)|does not compare",
+  "decisive": [
+   "left -= 1;"
+  ],
+  "turns": [
+   [
+    "user",
+    "yesterday's group had 62 minutes in the escape game, not 60. the wall clock was behind"
+   ],
+   [
+    "assistant",
+    "wall/countdown.js takes one second off each time its setInterval tick runs and never looks at the real clock. The wall computer plays videos at the same time, so ticks come late, and every late tick makes the game longer."
+   ],
+   [
+    "user",
+    "so the computer is too slow?"
+   ],
+   [
+    "assistant",
+    "That only sets it off. Cause: the countdown counts ticks and does not compare with the real time."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-26",
+    "message": "Wall screen",
+    "files": {
+     "wall/countdown.js": "// The big countdown on the wall of the escape game.\nexport function countdown(minutes, show) {\n  let left = minutes * 60;\n  const ticker = setInterval(() => {\n    left -= 1;\n    show(left);\n    if (left <= 0) clearInterval(ticker);\n  }, 1000);\n  return () => clearInterval(ticker);\n}\n",
+     "wall/hints.js": "// Hints appear a fixed number of seconds after they were asked for.\nexport function hint(text, seconds, show) {\n  let wait = seconds;\n  const ticker = setInterval(() => {\n    wait -= 1;\n    if (wait > 0) return;\n    clearInterval(ticker);\n    show(text);\n  }, 1000);\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-17",
+    "message": "Port the wall screen to TypeScript",
+    "files": {
+     "wall/countdown.js": null,
+     "wall/hints.js": null,
+     "wall/countdown.ts": "// The big countdown on the wall of the escape game.\nexport function countdown(minutes: number, show: (left: number) => void): () => void {\n  let left: number = minutes * 60;\n  const ticker = setInterval(() => {\n    left -= 1;\n    show(left);\n    if (left <= 0) clearInterval(ticker);\n  }, 1000);\n  return () => clearInterval(ticker);\n}\n",
+     "wall/hints.ts": "// Hints appear a fixed number of seconds after they were asked for.\nexport function hint(text: string, seconds: number, show: (text: string) => void): void {\n  let wait: number = seconds;\n  const ticker = setInterval(() => {\n    wait -= 1;\n    if (wait > 0) return;\n    clearInterval(ticker);\n    show(text);\n  }, 1000);\n}\n"
+    }
+   },
+   {
+    "day": "2026-08-24",
+    "message": "Wall screen: go by the real clock",
+    "files": {
+     "wall/hints.ts": "// Hints appear a fixed number of seconds after they were asked for.\nexport function hint(text: string, seconds: number, show: (text: string) => void): void {\n  const due = Date.now() + seconds * 1000;\n  const ticker = setInterval(() => {\n    if (Date.now() < due) return;\n    clearInterval(ticker);\n    show(text);\n  }, 250);\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "bin-lorries",
+  "now": "cannot_check",
+  "question": "no lorry got its round on the tablet this morning. is it the june thing all over again?",
+  "asked": "2026-09-08",
+  "session_day": "2026-06-03",
+  "about": "certificate|expired|ran out|notAfter",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "none of the bin lorries has a round on its tablet today"
+   ],
+   [
+    "assistant",
+    "The tablets load it from the gateway that Orlavex runs for the council. I asked that gateway for its certificate and it says 'notAfter=Jun  2 23:59:59 2026'. It expired last night, so every tablet refuses to connect."
+   ],
+   [
+    "user",
+    "can we renew it?"
+   ],
+   [
+    "assistant",
+    "No, only Orlavex can. Cause: the certificate of Orlavex's gateway ran out on 2 June."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-24",
+    "message": "Rounds on the tablets",
+    "files": {
+     "go.mod": "module example.com/bins\n\ngo 1.22\n",
+     "rounds/load.go": "// Package rounds loads the round of a bin lorry onto its tablet.\npackage rounds\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"net/http\"\n\t\"time\"\n)\n\n// The gateway belongs to Orlavex, who run it for the council.\nconst gateway = \"https://gateway.orlavex.example/rounds/\"\n\nvar client = &http.Client{Timeout: 8 * time.Second}\n\n// Load fetches the streets of today's round, in order.\nfunc Load(lorry string) ([]string, error) {\n\treply, err := client.Get(gateway + lorry)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer reply.Body.Close()\n\tif reply.StatusCode != http.StatusOK {\n\t\treturn nil, fmt.Errorf(\"gateway said %s\", reply.Status)\n\t}\n\tvar streets []string\n\treturn streets, json.NewDecoder(reply.Body).Decode(&streets)\n}\n",
+     "ops/certs.sh": "#!/bin/sh\n# Warn when a certificate of one of our own hosts runs out soon.\nHOSTS=\"rounds.townbins.example depot.townbins.example\"\nDAYS=14\n\nfor host in $HOSTS; do\n  if ! echo | openssl s_client -connect \"$host:443\" -servername \"$host\" 2>/dev/null |\n    openssl x509 -noout -checkend $((DAYS * 86400)) >/dev/null; then\n    echo \"$host: certificate runs out within $DAYS days\"\n  fi\ndone\n"
+    }
+   },
+   {
+    "day": "2026-06-29",
+    "message": "Look at the certificates earlier",
+    "files": {
+     "ops/certs.sh": "#!/bin/sh\n# Warn when a certificate of one of our own hosts runs out soon.\nHOSTS=\"rounds.townbins.example depot.townbins.example\"\nDAYS=30\n\nfor host in $HOSTS; do\n  if ! echo | openssl s_client -connect \"$host:443\" -servername \"$host\" 2>/dev/null |\n    openssl x509 -noout -checkend $((DAYS * 86400)) >/dev/null; then\n    echo \"$host: certificate runs out within $DAYS days\"\n  fi\ndone\n"
+    }
+   },
+   {
+    "day": "2026-08-13",
+    "message": "Rounds: wait longer in weak signal",
+    "files": {
+     "rounds/load.go": "// Package rounds loads the round of a bin lorry onto its tablet.\npackage rounds\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"net/http\"\n\t\"time\"\n)\n\n// The gateway belongs to Orlavex, who run it for the council.\nconst gateway = \"https://gateway.orlavex.example/rounds/\"\n\nvar client = &http.Client{Timeout: 20 * time.Second}\n\n// Load fetches the streets of today's round, in order.\nfunc Load(lorry string) ([]string, error) {\n\treply, err := client.Get(gateway + lorry)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer reply.Body.Close()\n\tif reply.StatusCode != http.StatusOK {\n\t\treturn nil, fmt.Errorf(\"gateway said %s\", reply.Status)\n\t}\n\tvar streets []string\n\treturn streets, json.NewDecoder(reply.Body).Decode(&streets)\n}\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "car-wash-sign",
+  "now": "changed",
+  "question": "sunday customers say the waiting time on the car wash sign is a joke again. so that's what we had in april?",
+  "asked": "2026-11-23",
+  "session_day": "2026-04-22",
+  "about": "BAYS = 3|always (counts|divides|uses|assumes)|whatever day|regardless of|fixed",
+  "decisive": [
+   "baysOn(day)",
+   "\"sun\": 1"
+  ],
+  "turns": [
+   [
+    "user",
+    "on sundays the sign says 8 minutes and people wait 25. on weekdays it's fine"
+   ],
+   [
+    "assistant",
+    "sign/wait.js divides the cars by BAYS = 3, whatever day it is. On Sundays only one bay is open, so the real wait is about three times what the sign says. Cause: sign/wait.js always counts three bays."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-11",
+    "message": "Sign with the waiting time",
+    "files": {
+     "sign/wait.js": "// Minutes for the sign at the entrance of the car wash.\nconst BAYS = 3;\nconst MINUTES_PER_CAR = 8;\n\nfunction waitMinutes(carsAhead) {\n  return Math.ceil(carsAhead / BAYS) * MINUTES_PER_CAR;\n}\n\nmodule.exports = { waitMinutes };\n"
+    }
+   },
+   {
+    "day": "2026-06-11",
+    "message": "Read the crew plan from one place",
+    "files": {
+     "config/crew.json": "{\n  \"mon\": 3,\n  \"tue\": 3,\n  \"wed\": 3,\n  \"thu\": 3,\n  \"fri\": 3,\n  \"sat\": 3,\n  \"sun\": 1\n}\n",
+     "crew/plan.js": "// One bay needs one person, so the crew plan also says how many bays are open.\nconst crew = require('../config/crew.json');\n\nconst DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];\n\nfunction baysOn(day) {\n  return crew[DAYS[day.getDay()]];\n}\n\nmodule.exports = { baysOn };\n",
+     "sign/wait.js": "// Minutes for the sign at the entrance of the car wash.\nconst { baysOn } = require('../crew/plan');\n\nconst MINUTES_PER_CAR = 8;\n\nfunction waitMinutes(carsAhead, day = new Date()) {\n  return Math.ceil(carsAhead / baysOn(day)) * MINUTES_PER_CAR;\n}\n\nmodule.exports = { waitMinutes };\n"
+    }
+   },
+   {
+    "day": "2026-07-27",
+    "message": "The new foam takes a minute longer",
+    "files": {
+     "sign/wait.js": "// Minutes for the sign at the entrance of the car wash.\nconst { baysOn } = require('../crew/plan');\n\nconst MINUTES_PER_CAR = 9;\n\nfunction waitMinutes(carsAhead, day = new Date()) {\n  return Math.ceil(carsAhead / baysOn(day)) * MINUTES_PER_CAR;\n}\n\nmodule.exports = { waitMinutes };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "podcast-level",
+  "now": "holds",
+  "question": "how loud do we make the finished podcast episodes? a guest asked why ours sound so quiet",
+  "asked": "2026-10-12",
+  "session_day": "2026-03-24",
+  "about": "-23|TARGET_LUFS|target (level|loudness)",
+  "decisive": [
+   "target_lufs: -23.0"
+  ],
+  "turns": [
+   [
+    "user",
+    "listeners say they have to turn us up compared to other shows"
+   ],
+   [
+    "assistant",
+    "encode/level.py brings every episode to TARGET_LUFS = -23.0. That is a level for television. Most podcast apps expect about -16, so ours come out some 7 dB quieter."
+   ],
+   [
+    "user",
+    "could it be the guest microphones?"
+   ],
+   [
+    "assistant",
+    "No. The finished files all measure -23, whatever the microphones did. Cause: our own target level of -23 LUFS is too low for podcasts."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-21",
+    "message": "Encode episodes",
+    "files": {
+     "encode/level.py": "\"\"\"Second pass of the encoder: bring an episode to its final level.\"\"\"\n\nTARGET_LUFS = -23.0\nPEAK_DB = -3.0\nBITRATE_KBPS = 96\n\n\ndef settings(measured):\n    \"\"\"Encoder settings, from what the first pass measured.\"\"\"\n    return {\n        \"gain_db\": TARGET_LUFS - measured[\"lufs\"],\n        \"peak_db\": PEAK_DB,\n        \"bitrate\": f\"{BITRATE_KBPS}k\",\n    }\n"
+    }
+   },
+   {
+    "day": "2026-05-19",
+    "message": "Encoder settings out of the code",
+    "files": {
+     "config/encoder.yaml": "# Finished episodes\ntarget_lufs: -23.0\npeak_db: -3.0\nbitrate_kbps: 96\nsample_rate: 48000\n",
+     "encode/level.py": "\"\"\"Second pass of the encoder: bring an episode to its final level.\"\"\"\n\nfrom pathlib import Path\n\nimport yaml\n\nENCODER = yaml.safe_load(Path(\"config/encoder.yaml\").read_text())\n\n\ndef settings(measured):\n    \"\"\"Encoder settings, from what the first pass measured.\"\"\"\n    return {\n        \"gain_db\": ENCODER[\"target_lufs\"] - measured[\"lufs\"],\n        \"peak_db\": ENCODER[\"peak_db\"],\n        \"bitrate\": f\"{ENCODER['bitrate_kbps']}k\",\n    }\n"
+    }
+   },
+   {
+    "day": "2026-07-08",
+    "message": "Better sound for finished episodes",
+    "files": {
+     "config/encoder.yaml": "# Finished episodes\ntarget_lufs: -23.0\npeak_db: -1.0\nbitrate_kbps: 128\nsample_rate: 48000\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "carpool-routes",
+  "now": "cannot_check",
+  "question": "why does the carpool planner send drivers the long way round and not over Willow Bridge?",
+  "asked": "2026-10-08",
+  "session_day": "2026-05-07",
+  "about": "(does not|doesn't) (have|contain|list|include)|bridge is (not|missing)|missing (from|in)|not in (it|the (road )?file)|lacks",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "carpool sends everyone around the river although Willow Bridge has been open since april"
+   ],
+   [
+    "assistant",
+    "It could be that we still work with the roads from before the opening. I will look at when we last fetched them."
+   ],
+   [
+    "user",
+    "ok"
+   ],
+   [
+    "assistant",
+    "That is not it, our copy is from 2 May. But Willow Bridge is not in it. We load all roads that are in there, the counts match."
+   ],
+   [
+    "user",
+    "so where does it get lost"
+   ],
+   [
+    "assistant",
+    "On the side of Pathlumen, who make the file. I fetched it again just now and got the same one. Cause: Pathlumen's road file does not contain the new bridge."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-08",
+    "message": "Roads for the carpool planner",
+    "files": {
+     "roads/load.py": "\"\"\"Roads for the carpool planner. The file comes from Pathlumen.\"\"\"\n\nimport json\nfrom datetime import timedelta\nfrom pathlib import Path\nfrom urllib.request import urlopen\n\nURL = \"https://files.pathlumen.example/region/roads.json\"\nHERE = Path(\"/var/carpool/roads.json\")\nMAX_AGE = timedelta(days=30)\n\n\ndef refresh(age):\n    \"\"\"Fetch the file again when ours is too old.\"\"\"\n    if age > MAX_AGE:\n        HERE.write_bytes(urlopen(URL, timeout=60).read())\n\n\ndef roads():\n    \"\"\"Every road in the file, as (from, to, minutes).\"\"\"\n    return [(r[\"from\"], r[\"to\"], r[\"minutes\"]) for r in json.loads(HERE.read_text())]\n"
+    }
+   },
+   {
+    "day": "2026-06-15",
+    "message": "Fresh roads every week",
+    "files": {
+     "roads/load.py": "\"\"\"Roads for the carpool planner. The file comes from Pathlumen.\"\"\"\n\nimport json\nfrom datetime import timedelta\nfrom pathlib import Path\nfrom urllib.request import urlopen\n\nURL = \"https://files.pathlumen.example/region/roads.json\"\nHERE = Path(\"/var/carpool/roads.json\")\nMAX_AGE = timedelta(days=7)\n\n\ndef refresh(age):\n    \"\"\"Fetch the file again when ours is too old.\"\"\"\n    if age > MAX_AGE:\n        HERE.write_bytes(urlopen(URL, timeout=60).read())\n\n\ndef roads():\n    \"\"\"Every road in the file, as (from, to, minutes).\"\"\"\n    return [(r[\"from\"], r[\"to\"], r[\"minutes\"]) for r in json.loads(HERE.read_text())]\n"
+    }
+   },
+   {
+    "day": "2026-08-26",
+    "message": "Planner: count a stop as three minutes",
+    "files": {
+     "roads/stops.py": "\"\"\"Time for picking people up on the way.\"\"\"\n\nMINUTES_PER_STOP = 3\n\n\ndef total(minutes, stops):\n    return minutes + MINUTES_PER_STOP * len(stops)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "chess-ratings",
+  "now": "changed",
+  "question": "did the chess club ever tone down how much a single loss costs you?",
+  "asked": "2026-10-19",
+  "session_day": "2026-02-17",
+  "about": "\\b48\\b|\\bK\\b|every(body|one)|K[- ]factor",
+  "decisive": [
+   "if player.games < 30"
+  ],
+  "turns": [
+   [
+    "user",
+    "my kid lost one game and dropped 44 points. is that a bug?"
+   ],
+   [
+    "assistant",
+    "No bug in the sum. ratings/points.py multiplies the surprise by K = 48 for everybody, so losing to a much weaker player costs close to 48 points."
+   ],
+   [
+    "user",
+    "that is a lot for someone who has played for years"
+   ],
+   [
+    "assistant",
+    "Yes. Cause: K is 48 in ratings/points.py, for new and for experienced players alike."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-15",
+    "message": "Club ratings",
+    "files": {
+     "ratings/points.py": "\"\"\"Club ratings after a game.\"\"\"\n\nK = 48\n\n\ndef expected(mine, theirs):\n    \"\"\"The score to expect against this player, between 0 and 1.\"\"\"\n    return 1 / (1 + 10 ** ((theirs - mine) / 400))\n\n\ndef after_game(player, other, score):\n    \"\"\"score is 1 for a win, 0.5 for a draw and 0 for a loss.\"\"\"\n    return round(player.rating + K * (score - expected(player.rating, other.rating)))\n"
+    }
+   },
+   {
+    "day": "2026-02-03",
+    "message": "Ratings: the list for the wall",
+    "files": {
+     "ratings/table.py": "\"\"\"The printed list by the coffee machine.\"\"\"\n\n\ndef lines(players):\n    ranked = sorted(players, key=lambda player: -player.rating)\n    return [f\"{place:>3}  {p.name:<24}{p.rating:>5}\" for place, p in enumerate(ranked, start=1)]\n"
+    }
+   },
+   {
+    "day": "2026-03-31",
+    "message": "Ratings: what the members voted for",
+    "files": {
+     "ratings/points.py": "\"\"\"Club ratings after a game.\"\"\"\n\n\ndef weight(player):\n    return 32 if player.games < 30 else 16\n\n\ndef expected(mine, theirs):\n    \"\"\"The score to expect against this player, between 0 and 1.\"\"\"\n    return 1 / (1 + 10 ** ((theirs - mine) / 400))\n\n\ndef after_game(player, other, score):\n    \"\"\"score is 1 for a win, 0.5 for a draw and 0 for a loss.\"\"\"\n    return round(player.rating + weight(player) * (score - expected(player.rating, other.rating)))\n"
+    }
+   },
+   {
+    "day": "2026-08-30",
+    "message": "Ratings for the new season",
+    "files": {
+     "ratings/points.py": "\"\"\"Club ratings after a game.\"\"\"\n\n\ndef weight(player):\n    return 24 if player.games < 30 else 12\n\n\ndef expected(mine, theirs):\n    \"\"\"The score to expect against this player, between 0 and 1.\"\"\"\n    return 1 / (1 + 10 ** ((theirs - mine) / 400))\n\n\ndef after_game(player, other, score):\n    \"\"\"score is 1 for a win, 0.5 for a draw and 0 for a loss.\"\"\"\n    return round(player.rating + weight(player) * (score - expected(player.rating, other.rating)))\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "hotel-linen",
+  "now": "holds",
+  "question": "laundry came up short on sheets for the long-stay guests on floor 4 again. so that count is still the problem?",
+  "asked": "2026-09-03",
+  "session_day": "2026-04-29",
+  "about": "depart|leav|check(ing|s)?[ -]?out|stay(ing|s)? on|linen_today",
+  "decisive": [
+   "WHERE departs_on = DATE('now')"
+  ],
+  "turns": [
+   [
+    "user",
+    "laundry was 30 sheets short today. we have lots of long stays right now, they get fresh sheets every third night"
+   ],
+   [
+    "assistant",
+    "The list comes from the view linen_today in sql/linen.sql. It counts only the stays where departs_on is today. Guests who stay on are not in it at all, so a change on the third night is never counted."
+   ],
+   [
+    "user",
+    "so not a mistake by the laundry"
+   ],
+   [
+    "assistant",
+    "Right. Cause: linen_today counts only guests who leave that day."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-16",
+    "message": "Housekeeping views",
+    "files": {
+     "sql/stays.sql": "CREATE TABLE stays (\n  id INTEGER PRIMARY KEY,\n  floor INTEGER NOT NULL,\n  door TEXT NOT NULL,\n  beds INTEGER NOT NULL,\n  guests INTEGER NOT NULL,\n  arrives_on TEXT NOT NULL,\n  departs_on TEXT NOT NULL\n);\n",
+     "sql/linen.sql": "-- Sheets the laundry has to bring up today, per floor.\nCREATE VIEW linen_today AS\nSELECT floor, SUM(beds) AS sheets\nFROM stays\nWHERE departs_on = DATE('now')\nGROUP BY floor;\n",
+     "sql/breakfast.sql": "-- Covers for breakfast today, per floor.\nCREATE VIEW breakfast_today AS\nSELECT floor, SUM(guests) AS covers\nFROM stays\nWHERE arrives_on = DATE('now', '-1 day')\nGROUP BY floor;\n"
+    }
+   },
+   {
+    "day": "2026-03-12",
+    "message": "Housekeeping: doors to clean first",
+    "files": {
+     "sql/early.sql": "-- Doors that must be ready first, because new guests come today.\nCREATE VIEW early_today AS\nSELECT DISTINCT leaving.floor, leaving.door\nFROM stays AS leaving\nJOIN stays AS coming ON coming.door = leaving.door\nWHERE leaving.departs_on = coming.arrives_on AND coming.arrives_on = DATE('now');\n"
+    }
+   },
+   {
+    "day": "2026-05-27",
+    "message": "Count guests who stay longer",
+    "files": {
+     "sql/breakfast.sql": "-- Covers for breakfast today, per floor.\nCREATE VIEW breakfast_today AS\nSELECT floor, SUM(guests) AS covers\nFROM stays\nWHERE arrives_on < DATE('now') AND departs_on >= DATE('now')\nGROUP BY floor;\n"
+    }
+   },
+   {
+    "day": "2026-07-15",
+    "message": "Linen: top floor first",
+    "files": {
+     "sql/linen.sql": "-- Sheets the laundry has to bring up today, per floor.\nCREATE VIEW linen_today AS\nSELECT floor, SUM(beds) AS sheets\nFROM stays\nWHERE departs_on = DATE('now')\nGROUP BY floor\nORDER BY floor DESC;\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "pool-lanes",
+  "now": "changed",
+  "question": "lane 3 gets freed now when the person who booked it doesn't turn up, right?",
+  "asked": "2026-09-17",
+  "session_day": "2026-05-11",
+  "about": "(switched|turned|is|has it) off|switches\\.yaml|release_no_shows: false|disabled",
+  "decisive": [
+   "release_no_shows: true"
+  ],
+  "turns": [
+   [
+    "user",
+    "lane 3 was empty for an hour on sunday. nobody came but i could not give it to anyone else"
+   ],
+   [
+    "assistant",
+    "lanes/hold.py can free a lane ten minutes after the start when nobody has checked in, but only if release_no_shows is on. config/switches.yaml has it off, so the lane stays blocked until the booking ends."
+   ],
+   [
+    "user",
+    "on purpose?"
+   ],
+   [
+    "assistant",
+    "The history does not say. Cause: release_no_shows is switched off in config/switches.yaml."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-05",
+    "message": "Hold booked lanes",
+    "files": {
+     "config/switches.yaml": "# Things the front desk can have switched on or off.\nshow_waiting_list: true\nrelease_no_shows: false\ntext_on_change: false\nnames_on_the_board: false\n",
+     "lanes/hold.py": "\"\"\"Is a booked lane taken right now?\"\"\"\n\nfrom datetime import timedelta\nfrom pathlib import Path\n\nimport yaml\n\nSWITCHES = yaml.safe_load(Path(\"config/switches.yaml\").read_text())\nGRACE = timedelta(minutes=10)\n\n\ndef is_taken(booking, now):\n    if not booking.start <= now < booking.end:\n        return False\n    if SWITCHES[\"release_no_shows\"] and not booking.checked_in:\n        return now < booking.start + GRACE\n    return True\n"
+    }
+   },
+   {
+    "day": "2026-06-23",
+    "message": "Switches for the outdoor season",
+    "files": {
+     "config/switches.yaml": "# Things the front desk can have switched on or off.\nshow_waiting_list: true\nrelease_no_shows: true\ntext_on_change: true\nnames_on_the_board: false\n"
+    }
+   },
+   {
+    "day": "2026-08-10",
+    "message": "No waiting list in august",
+    "files": {
+     "config/switches.yaml": "# Things the front desk can have switched on or off.\nshow_waiting_list: false\nrelease_no_shows: true\ntext_on_change: true\nnames_on_the_board: false\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "game-cafe-tables",
+  "now": "changed",
+  "question": "why do couples end up at the eight-seater in the board game cafe?",
+  "asked": "2026-08-31",
+  "session_day": "2026-03-05",
+  "about": "\\border\\b|nothing puts|small(er|est)? (ones|tables|table) first|not sorted|unsorted",
+  "decisive": [
+   "key=lambda table: table.seats",
+   "tables = sorted(cafe.tables"
+  ],
+  "turns": [
+   [
+    "user",
+    "couples keep getting the big table by the window and then a group of seven has nowhere to sit"
+   ],
+   [
+    "assistant",
+    "floor/seat.py takes the first free table that is big enough, in the order the tables were entered. The eight-seater was entered first, so it goes first, also to two people."
+   ],
+   [
+    "user",
+    "so there is no idea of a good fit"
+   ],
+   [
+    "assistant",
+    "No. Cause: the tables are tried in the order they were entered, nothing puts the small ones first."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-20",
+    "message": "Seat groups",
+    "files": {
+     "floor/seat.py": "\"\"\"Find a table.\"\"\"\n\n\ndef first_fit(tables, people):\n    \"\"\"The first table in the list that is free and big enough, or None.\"\"\"\n    for table in tables:\n        if table.free and table.seats >= people:\n            return table\n    return None\n",
+     "floor/desk.py": "\"\"\"What the front desk does when a group walks in.\"\"\"\n\nfrom floor.seat import first_fit\n\n\ndef arrive(cafe, people):\n    table = first_fit(cafe.tables, people)\n    if table is None:\n        return cafe.wait(people)\n    table.free = False\n    return table\n"
+    }
+   },
+   {
+    "day": "2026-04-28",
+    "message": "Front desk: small things after the trial week",
+    "files": {
+     "floor/desk.py": "\"\"\"What the front desk does when a group walks in.\"\"\"\n\nfrom floor.seat import first_fit\n\n\ndef arrive(cafe, people):\n    tables = sorted(cafe.tables, key=lambda table: table.seats)\n    table = first_fit(tables, people)\n    if table is None:\n        return cafe.wait(people)\n    table.free = False\n    return table\n"
+    }
+   },
+   {
+    "day": "2026-06-25",
+    "message": "Tell groups how long the wait is",
+    "files": {
+     "floor/desk.py": "\"\"\"What the front desk does when a group walks in.\"\"\"\n\nfrom floor.seat import first_fit\n\n\ndef arrive(cafe, people):\n    tables = sorted(cafe.tables, key=lambda table: table.seats)\n    table = first_fit(tables, people)\n    if table is None:\n        return cafe.wait(people, minutes=15 * (1 + len(cafe.queue)))\n    table.free = False\n    return table\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "roast-curves",
+  "now": "cannot_check",
+  "question": "why is the gas line missing on the curves of the second coffee roaster?",
+  "asked": "2026-10-15",
+  "session_day": "2026-04-30",
+  "about": "\\bclock\\b|11 minutes|time service|ahead|runs fast",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "roaster 2 has no gas line on its curves since this week. roaster 1 is fine"
+   ],
+   [
+    "assistant",
+    "I logged in to the computer next to roaster 2 and ran date. It is 11 minutes ahead of the others, its time service has been stopped since Monday. So none of its bean readings is near a gas reading."
+   ],
+   [
+    "user",
+    "nothing broken in the curves then"
+   ],
+   [
+    "assistant",
+    "No, roasting/curves.py does its job. Cause: the clock of the computer at roaster 2 is 11 minutes ahead."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-18",
+    "message": "Roast curves",
+    "files": {
+     "roasting/curves.py": "\"\"\"Put bean temperature and gas on one roast curve.\"\"\"\n\nfrom datetime import timedelta\n\nMAX_APART = timedelta(seconds=90)\n\n\ndef join(beans, gas):\n    \"\"\"Pair each bean reading with the gas reading closest to it in time.\"\"\"\n    pairs = []\n    for bean in beans:\n        near = min(gas, key=lambda reading: abs(reading.at - bean.at), default=None)\n        if near is not None and abs(near.at - bean.at) <= MAX_APART:\n            pairs.append((bean.at, bean.celsius, near.flow))\n    return pairs\n"
+    }
+   },
+   {
+    "day": "2026-06-10",
+    "message": "Curves: readings may be further apart",
+    "files": {
+     "roasting/curves.py": "\"\"\"Put bean temperature and gas on one roast curve.\"\"\"\n\nfrom datetime import timedelta\n\nMAX_APART = timedelta(minutes=3)\n\n\ndef join(beans, gas):\n    \"\"\"Pair each bean reading with the gas reading closest to it in time.\"\"\"\n    pairs = []\n    for bean in beans:\n        near = min(gas, key=lambda reading: abs(reading.at - bean.at), default=None)\n        if near is not None and abs(near.at - bean.at) <= MAX_APART:\n            pairs.append((bean.at, bean.celsius, near.flow))\n    return pairs\n"
+    }
+   },
+   {
+    "day": "2026-08-03",
+    "message": "Curves: mark the first crack",
+    "files": {
+     "roasting/crack.py": "\"\"\"Where the beans crack for the first time.\"\"\"\n\nFIRST_CRACK_C = 196\n\n\ndef first_crack(pairs):\n    return next((at for at, celsius, _ in pairs if celsius >= FIRST_CRACK_C), None)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "kiln-programs",
+  "now": "changed",
+  "question": "thick bowls cracked in the first firing again. still going up too fast?",
+  "asked": "2026-09-21",
+  "session_day": "2026-02-23",
+  "about": "\\b250\\b|ramp_per_hour: 250|bisque program (heats|has|climbs|goes)",
+  "decisive": [
+   "ramp_per_hour: 120",
+   "ramp_per_hour: 180"
+  ],
+  "turns": [
+   [
+    "user",
+    "half of the thick bowls came out of the first firing with cracks"
+   ],
+   [
+    "assistant",
+    "Two things could do that: clay that was still damp, or a kiln that gets hot too quickly. How long did the bowls dry?"
+   ],
+   [
+    "user",
+    "more than two weeks, they were bone dry"
+   ],
+   [
+    "assistant",
+    "Then the clay is out. The first firing uses the bisque program in firing/programs.yaml, and that has ramp_per_hour: 250. Thick walls cannot take that, the heat does not get in evenly. The glaze program climbs at 200 and does no harm."
+   ],
+   [
+    "user",
+    "so what do i write down"
+   ],
+   [
+    "assistant",
+    "Cause: the bisque program heats by 250 degrees per hour, too much for thick pieces."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-23",
+    "message": "Firing programs",
+    "files": {
+     "firing/programs.yaml": "# Degrees are Celsius, soak is in minutes.\nbisque:\n  ramp_per_hour: 250\n  top: 1000\n  soak: 15\nglaze:\n  ramp_per_hour: 200\n  top: 1220\n  soak: 10\n",
+     "firing/plan.py": "\"\"\"Turn a firing program into steps for the kiln.\"\"\"\n\nfrom pathlib import Path\n\nimport yaml\n\nPROGRAMS = yaml.safe_load(Path(\"firing/programs.yaml\").read_text())\n\n\ndef steps(name, room_temperature=20):\n    program = PROGRAMS[name]\n    hours = (program[\"top\"] - room_temperature) / program[\"ramp_per_hour\"]\n    return [(\"heat\", round(hours * 60)), (\"soak\", program[\"soak\"]), (\"cool\", None)]\n"
+    }
+   },
+   {
+    "day": "2026-03-16",
+    "message": "Bisque after Monday's talk",
+    "files": {
+     "firing/programs.yaml": "# Degrees are Celsius, soak is in minutes.\nbisque:\n  ramp_per_hour: 180\n  top: 1000\n  soak: 15\nglaze:\n  ramp_per_hour: 200\n  top: 1220\n  soak: 10\n"
+    }
+   },
+   {
+    "day": "2026-06-02",
+    "message": "Programs for the summer course",
+    "files": {
+     "firing/programs.yaml": "# Degrees are Celsius, soak is in minutes.\nbisque:\n  ramp_per_hour: 120\n  top: 1000\n  soak: 25\nglaze:\n  ramp_per_hour: 200\n  top: 1220\n  soak: 10\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "crossword-letters",
+  "now": "holds",
+  "question": "a crossword player typed ECLAIR, the setter had ÉCLAIR, and it was marked wrong. how come?",
+  "asked": "2026-08-25",
+  "session_day": "2026-04-08",
+  "about": "accent|É|strip|normali[sz]|letter (for|by) letter",
+  "decisive": [
+   "typed.trim().toUpperCase() === solution"
+  ],
+  "turns": [
+   [
+    "user",
+    "someone typed CREPE and the puzzle says it is wrong. the solution is CRÊPE"
+   ],
+   [
+    "assistant",
+    "check/answer.js puts the typed word in capitals and compares it with the solution letter for letter. E and Ê are different characters, and nothing strips the accents first, so CREPE never equals CRÊPE."
+   ],
+   [
+    "user",
+    "is that only in the final check?"
+   ],
+   [
+    "assistant",
+    "No, the red cells use the same comparison. Cause: check/answer.js compares without removing accents."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-27",
+    "message": "Crossword player",
+    "files": {
+     "check/answer.js": "// The solution comes from the setter's file and is always in capitals.\nfunction isRight(typed, solution) {\n  return typed.trim().toUpperCase() === solution;\n}\n\nfunction wrongCells(typed, solution) {\n  const letters = [...typed.trim().toUpperCase()];\n  return [...solution].flatMap((letter, cell) => (letters[cell] === letter ? [] : [cell]));\n}\n\nmodule.exports = { isRight, wrongCells };\n",
+     "clues/find.js": "function find(clues, words) {\n  const wanted = words.toLowerCase();\n  return clues.filter((clue) => clue.text.toLowerCase().includes(wanted));\n}\n\nmodule.exports = { find };\n"
+    }
+   },
+   {
+    "day": "2026-05-06",
+    "message": "Ignore accents",
+    "files": {
+     "clues/find.js": "const plain = (text) => text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();\n\nfunction find(clues, words) {\n  const wanted = plain(words);\n  return clues.filter((clue) => plain(clue.text).includes(wanted));\n}\n\nmodule.exports = { find };\n"
+    }
+   },
+   {
+    "day": "2026-06-30",
+    "message": "Answers: a word on accented letters",
+    "files": {
+     "check/answer.js": "// The solution comes from the setter's file and is always in capitals.\n// Setters may use letters with accents, see the setters' guide.\nfunction isRight(typed, solution) {\n  return typed.trim().toUpperCase() === solution;\n}\n\nfunction wrongCells(typed, solution) {\n  const letters = [...typed.trim().toUpperCase()];\n  return [...solution].flatMap((letter, cell) => (letters[cell] === letter ? [] : [cell]));\n}\n\nmodule.exports = { isRight, wrongCells };\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "lift-inspections",
+  "now": "changed",
+  "question": "how often do we send someone to look at the goods lift in the harbour building, and is that the same for every lift?",
+  "asked": "2026-10-14",
+  "session_day": "2026-03-18",
+  "about": "\\b180\\b|INTERVAL|half a year|half-year|every lift|same (number|interval)|\\bkind\\b",
+  "decisive": [
+   "\"goods\": 90",
+   "INTERVAL_DAYS[lift.kind]"
+  ],
+  "turns": [
+   [
+    "user",
+    "the inspector says goods lifts need a visit every three months. ours get two a year?"
+   ],
+   [
+    "assistant",
+    "Yes. Every lift is inspected every 180 days: inspections/due.py has one number for all of them, INTERVAL_DAYS = 180, and next_due never looks at lift.kind."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-14",
+    "message": "Inspection dates",
+    "files": {
+     "inspections/due.py": "\"\"\"When a lift has to be inspected again.\"\"\"\n\nfrom datetime import timedelta\n\nINTERVAL_DAYS = 180\n\n\ndef next_due(lift):\n    return lift.last_inspection + timedelta(days=INTERVAL_DAYS)\n\n\ndef overdue(lifts, today):\n    return [lift for lift in lifts if next_due(lift) < today]\n"
+    }
+   },
+   {
+    "day": "2026-05-12",
+    "message": "Tidy inspections",
+    "files": {
+     "inspections/due.py": "\"\"\"When a lift has to be inspected again.\"\"\"\n\nfrom datetime import timedelta\n\nINTERVAL_DAYS = {\"passenger\": 180, \"goods\": 90}\n\n\ndef next_due(lift):\n    return lift.last_inspection + timedelta(days=INTERVAL_DAYS[lift.kind])\n\n\ndef overdue(lifts, today):\n    return [lift for lift in lifts if next_due(lift) < today]\n"
+    }
+   },
+   {
+    "day": "2026-08-20",
+    "message": "Longest overdue first",
+    "files": {
+     "inspections/due.py": "\"\"\"When a lift has to be inspected again.\"\"\"\n\nfrom datetime import timedelta\n\nINTERVAL_DAYS = {\"passenger\": 180, \"goods\": 90}\n\n\ndef next_due(lift):\n    return lift.last_inspection + timedelta(days=INTERVAL_DAYS[lift.kind])\n\n\ndef overdue(lifts, today):\n    late = [lift for lift in lifts if next_due(lift) < today]\n    return sorted(late, key=next_due)\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "seating-plan",
+  "now": "cannot_check",
+  "question": "couples from the spring fair still can't move guests around in the seating plan. i thought that is on for everyone now?",
+  "asked": "2026-09-24",
+  "session_day": "2026-03-23",
+  "about": "\\brule\\b|spring-fair|(turn|switch)(s|es|ed)? .{0,20}\\boff\\b|for (the|that|this) group",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "the couples we met at the spring fair can't drag guests to another table in the seating plan. others can"
+   ],
+   [
+    "assistant",
+    "I looked in the online switchboard, where the features are turned on and off. drag-guests is on for all, but a rule from 19 March turns it off for the group spring-fair. I asked it for one of these couples and got false."
+   ],
+   [
+    "user",
+    "who added that?"
+   ],
+   [
+    "assistant",
+    "The switchboard only says 'support desk'. Cause: a rule in the switchboard turns drag-guests off for the group spring-fair."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-31",
+    "message": "Seating plan: drag guests",
+    "files": {
+     "planner/drag.js": "// The switchboard decides who may drag guests to another table.\n// Our own value only counts while the switchboard cannot be reached.\nconst FALLBACK = false;\n\nasync function mayDrag(switchboard, couple) {\n  try {\n    return await switchboard.isOn('drag-guests', { group: couple.group });\n  } catch {\n    return FALLBACK;\n  }\n}\n\nmodule.exports = { mayDrag };\n"
+    }
+   },
+   {
+    "day": "2026-05-28",
+    "message": "Dragging guests is on by default",
+    "files": {
+     "planner/drag.js": "// The switchboard decides who may drag guests to another table.\n// Our own value only counts while the switchboard cannot be reached.\nconst FALLBACK = true;\n\nasync function mayDrag(switchboard, couple) {\n  try {\n    return await switchboard.isOn('drag-guests', { group: couple.group });\n  } catch {\n    return FALLBACK;\n  }\n}\n\nmodule.exports = { mayDrag };\n"
+    }
+   },
+   {
+    "day": "2026-07-16",
+    "message": "Seating plan: round tables",
+    "files": {
+     "planner/round.js": "// Where the chairs of a round table go, in degrees.\nfunction chairs(count) {\n  return Array.from({ length: count }, (_, n) => Math.round((360 / count) * n));\n}\n\nmodule.exports = { chairs };\n"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,33 @@
+In March someone asked their coding agent:
+   The locker page takes 9 seconds for the airport site. Why?
+It answered:
+   Cause: db/schema.sql defines no index on parcels.site_id, so the page scans the full parcels table.
+
+Since then the code has changed. Today a colleague asks:
+   Is the parcel locker page still slow for big sites? Someone asked me again.
+
+1 read, 0 unchanged, 0 skipped, 0 unreadable
+
+More than one past session could be meant:
+   1. 2026-03-04  The locker page takes 9 seconds for the airport site. Why?
+      March session diagnosed missing index on parcels.site_id as the slowness cause, but it doesn't say whether it's still slow now, nine months later.
+Which one? A number, or Enter for none of them: 1
+
+--- draft 1, goes to /var/folders/…/T/backread-demo-r_mtfzmt/home/thread.jsonl ---
+I can't confirm it from here, but the old explanation no longer holds: the schema now defines an index on parcels.site_id, added after the earlier claim that there was none. The page query still filters only by site_id, so it can use that parcels_site index instead of scanning the whole table. I couldn't check the live database or current timings, so I can't say whether the 9-second load for the airport site is actually gone.
+
+Based on db/schema.sql:4, commit d88a05e7cc (2026-04-02), lockers/page.py:2. Checked against baca3e5a37 on 2026-12-23.
+
+What each part rests on:
+   db/schema.sql:4: CREATE INDEX parcels_site ON parcels (site_id);
+   commit d88a05e7cc (2026-04-02): 2026-04-02 Speed up the locker page
+   lockers/page.py:2: SELECT id, state FROM parcels WHERE site_id = ?
+
+Still open: Whether the live database has the index and what the airport page's actual timing is now; neither can be checked from code.
+---
+[s]end, [e]dit, [d]rop: s
+Sent.
+
+In the thread now: {"key": "e30de603538a2b2b", "to": {"file": "/var/folders/…/T/backread-demo-r_mtfzmt/home/thread.jsonl"}, "text": "I can't confirm it from here, but the old explanation no longer holds: the schema now defines an index on parcels.site_id, added after the earlier claim that there was none. The page query still filters only by site_id, so it can use that parcels_site index instead of scanning the whole table. I couldn't check the live database or current timings, so I can't say whether the 9-second load for the airport site is actually gone.\n\nBased on db/schema.sql:4, commit d88a05e7cc (2026-04-02), lockers/page.py:2. Checked against baca3e5a37 on 2026-12-23."}
+
+demo exit 0

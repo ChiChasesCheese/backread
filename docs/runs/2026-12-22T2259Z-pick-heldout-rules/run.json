@@ -1,0 +1,22 @@
+{
+  "started": null,
+  "ended": null,
+  "finished": true,
+  "stopped_by": null,
+  "commit": "df7a403c33af107e7af84027328e9fa056370172",
+  "uncommitted_changes": null,
+  "command": "backread eval --set evals/heldout.json",
+  "questions": "heldout.json",
+  "questions_sha256": "3a781cc2a249d272a470994cbcefd018f63739b1de571db422ce5ea28ab78c85",
+  "set": "held-out",
+  "count": 120,
+  "claude_code": null,
+  "python": null,
+  "system": "Linux, version not written down",
+  "calls": 0,
+  "failed_calls": 0,
+  "usd": 0,
+  "models": null,
+  "model_asked_for": null,
+  "written_afterwards": "Put together after the run from the output it printed. null means that nobody wrote it down. Only the report was kept, which was committed at 22:59:17 UTC. The rules give the same answer every time, so output.txt is a repeat of 2026-12-23 at this commit; apart from the date it is the kept report, word for word. Commit e6ebbb6, made with that report, gives the same too, so which of the two was scored is not certain."
+}

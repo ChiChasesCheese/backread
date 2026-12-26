@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-22T23:21:52+00:00",
+  "ended": "2026-12-22T23:23:55+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "1686ec5bd7a4e1be8f813c431d5d46965aff3e2c",
+  "uncommitted_changes": null,
+  "command": "backread eval --set evals/heldout.json --judge claude --report docs/reports/pick-heldout-claude.md",
+  "questions": "heldout.json",
+  "questions_sha256": "3a781cc2a249d272a470994cbcefd018f63739b1de571db422ce5ea28ab78c85",
+  "set": "held-out",
+  "count": 120,
+  "claude_code": null,
+  "python": null,
+  "system": "macOS, version not written down",
+  "calls": 121,
+  "failed_calls": 0,
+  "usd": null,
+  "models": null,
+  "model_asked_for": "sonnet",
+  "written_afterwards": "Put together after the run from the output it printed. null means that nobody wrote it down. The start is the end minus the 123 seconds that were timed. The calls are worked out from the code: one for every question, and one to see whether anyone is signed in. No failed call: the report would say so."
+}

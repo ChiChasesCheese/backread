@@ -1,0 +1,2501 @@
+{
+ "name": "tune",
+ "sessions": [
+  {
+   "id": "8294962e-dc0d-5e8d-b15e-42068307cc8e",
+   "project": "tallowmere/dispatch-api",
+   "started": "2026-02-11T15:02:00Z",
+   "ended": "2026-02-11T16:24:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "dispatch-api is throwing QueuePool errors since about 14:30, the assign screen is basically dead for the whole desk. can u look asap"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking the error log around 14:30 and what Postgres thinks those connections are doing."
+    },
+    {
+     "role": "tool",
+     "text": "14:31:07 ERROR sqlalchemy.exc.TimeoutError: QueuePool limit of size 20 overflow 10 reached, connection timed out, timeout 30.00\n  File \"app/loads/assign.py\", line 96, in assign_driver\n    with session_scope() as db:\n(412 more in 10 min)\n\npostgres=> select state, count(*), max(now()-state_change) from pg_stat_activity where application_name='dispatch-api' group by 1;\n        state        | count |   max\n idle in transaction |    29 | 00:00:41\n active              |     1 | 00:00:00"
+    },
+    {
+     "role": "assistant",
+     "text": "Postgres isn't busy. 29 of 30 connections are idle in transaction, the oldest for 41 seconds, so the app opens a transaction and then waits on something that isn't the database. `assign_driver` opens the session at line 96 and at line 118 calls `geofence_check`, which goes out over HTTP to the map vendor. That line arrived with yesterday's release, DSP-2207."
+    },
+    {
+     "role": "user",
+     "text": "the map call is like 200ms though, that was the whole point of picking them"
+    },
+    {
+     "role": "tool",
+     "text": "geofence_check latency, 5 min buckets\n14:20  p50 0.19s  p95 0.31s\n14:25  p50 0.22s  p95 4.80s\n14:30  p50 0.24s  p95 38.4s\n14:35  p50 0.26s  p95 39.1s"
+    },
+    {
+     "role": "assistant",
+     "text": "It was 200ms until 14:25. Root cause: the geofence lookup runs inside an open transaction, and when the vendor's p95 jumped to 38s every waiting request kept its Postgres connection too, until all 30 were gone. A bigger pool would have bought us a few minutes at most.\n\nChanged in PR 1841: the lookup now happens before the session is opened, has a 3 second timeout, and on timeout the load is saved with zone = \"unchecked\" for the desk to confirm by hand. Deployed at 16:05 and there have been no pool errors since, even though the vendor is still slow. Two more outbound calls sit inside transactions in `app/loads/reassign.py`; I didn't touch them but they're listed in the PR."
+    }
+   ]
+  },
+  {
+   "id": "45823955-3ee9-5ff9-8c72-3c96dd6cac4b",
+   "project": "emberlodge/orchestrator",
+   "started": "2026-02-13T10:00:00Z",
+   "ended": "2026-02-13T13:37:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "scheduler pod keeps getting OOMKilled, about every 9 hours. new servers dont get placed for a min or two each time. limit is 1Gi"
+    },
+    {
+     "role": "assistant",
+     "text": "Every nine hours like clockwork sounds like steady growth and not a spike. Getting a heap profile from the running pod."
+    },
+    {
+     "role": "tool",
+     "text": "kubectl describe pod scheduler-0\n  Last State: Terminated  Reason: OOMKilled  Exit Code: 137   Restarts: 31\nrss after restart: 0h 118Mi | 2h 311Mi | 4h 514Mi | 6h 702Mi | 8h 905Mi\n\ngo tool pprof -top heap\n  71.4%  watch.(*StreamDecoder).Decode\ngoroutines: 14,208   (13,950 in nodewatch.(*Watcher).loop)"
+    },
+    {
+     "role": "assistant",
+     "text": "About 100Mi an hour and fourteen thousand goroutines, nearly all in our node watcher. Reading how it reconnects."
+    },
+    {
+     "role": "tool",
+     "text": "func (w *Watcher) reconnect(ctx context.Context) {\n    stream, err := w.client.Watch(ctx, w.opts)\n    if err != nil { w.backoff(); return }\n    go w.loop(stream)\n}\n// called on every timeout, 30s default, once per node pool (13)"
+    },
+    {
+     "role": "assistant",
+     "text": "There's the leak. Each reconnect starts a new loop with a new stream, and nobody stops the previous one, which stays blocked on a dead connection together with its buffer. Thirteen pools, twice a minute."
+    },
+    {
+     "role": "user",
+     "text": "so raising memory just makes it every 18h"
+    },
+    {
+     "role": "assistant",
+     "text": "Exactly. PR 330 gives each stream its own cancel function and calls it before opening the next one."
+    },
+    {
+     "role": "tool",
+     "text": "canary, 2h 40m: rss 121Mi flat, goroutines 71"
+    },
+    {
+     "role": "assistant",
+     "text": "Fixed: the scheduler ran out of memory because its node watcher never closed the old watch stream when reconnecting, so streams and goroutines piled up until the 1Gi limit. With the previous stream cancelled on every reconnect, memory has been flat at about 120Mi for close to three hours on the canary, and I've rolled it out everywhere. The limit stays at 1Gi. I also added an alert at 2,000 goroutines, which would have told us weeks ago."
+    }
+   ]
+  },
+  {
+   "id": "001103b5-e249-5522-a8db-4ea40e662df8",
+   "project": "quillbay/reminders",
+   "started": "2026-02-18T14:20:00Z",
+   "ended": "2026-02-18T19:02:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "patients are getting the same text 3 or 4 times this morning, front desks are getting angry calls. started w the 9am batch"
+    },
+    {
+     "role": "assistant",
+     "text": "First question is whether we send several times or the carrier repeats it. Looking for more than one send per appointment on our side."
+    },
+    {
+     "role": "tool",
+     "text": "select appointment_id, count(*), min(sent_at), max(sent_at) from sms_sent\nwhere sent_at::date='2026-02-18' group by 1 having count(*)>1 order by 2 desc limit 3;\n\n 771204 | 4 | 14:00:41 | 14:16:22\n 771219 | 4 | 14:00:42 | 14:16:22\n 771350 | 3 | 14:01:10 | 14:11:37\n (1,184 appointments affected)"
+    },
+    {
+     "role": "assistant",
+     "text": "It's us, and the repeats are about 5 minutes apart. That number smells like a queue setting."
+    },
+    {
+     "role": "tool",
+     "text": "queue: reminder-batches\n  visibility_timeout      300s\n  receive_count (max)     4\nworker log: batch 9f31 size=2000 started 14:00:38 ... finished 14:11:52"
+    },
+    {
+     "role": "assistant",
+     "text": "A batch of 2,000 takes a bit over 11 minutes. The queue assumes a worker has died after 5 minutes and hands the same batch to another worker, which starts from the top. Batches used to be 500; the size went up on Monday with the two new clinic groups."
+    },
+    {
+     "role": "user",
+     "text": "stop the bleeding first pls, 1pm batch is coming"
+    },
+    {
+     "role": "tool",
+     "text": "visibility_timeout 300 -> 1800 applied 15:31\ncreate unique index sms_sent_once on sms_sent (appointment_id, template)  CREATE INDEX"
+    },
+    {
+     "role": "assistant",
+     "text": "The 1pm batch went out with zero repeats.\n\nCause: text reminder batches took longer to process than the queue's visibility timeout, so the same batch was picked up again by up to three other workers. For now the timeout is 30 minutes. The proper fix is merged in PR 256: batches of 100, the worker extends its lease while it is busy, and a unique index on `sms_sent` means that a second attempt for the same appointment and template is refused before it reaches the carrier. 1,184 patients got at least one extra text today; wording for the clinics is in the PR."
+    }
+   ]
+  },
+  {
+   "id": "af64a8f8-b8c3-5bd0-ada5-c12413b8fe2b",
+   "project": "emberlodge/orchestrator",
+   "started": "2026-02-20T19:10:00Z",
+   "ended": "2026-02-20T20:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "customers in fra2 say new servers hang on \"setting up\" for 20+ min. other regions fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Listing what's stuck in PROVISIONING there and which hosts it landed on."
+    },
+    {
+     "role": "tool",
+     "text": "region=fra2  state=PROVISIONING  age>10m : 47\n  host fra2-n03  19\n  host fra2-n07  16\n  host fra2-n08  12\n  (other 6 hosts: 0)\n\nfra2-n03  kubelet: Failed to pull image \"games/blockfort:1.21.4\": write /var/lib/containers/...: no space left on device\nfra2-n03  df -h /var/lib/containers   400G  400G  0  100%"
+    },
+    {
+     "role": "assistant",
+     "text": "Three hosts have a full image disk. The game image can't be unpacked, the pull fails, and our retry goes back to the same host, so those servers never move on."
+    },
+    {
+     "role": "user",
+     "text": "how is 400G full of images, we have like 30 games"
+    },
+    {
+     "role": "tool",
+     "text": "fra2-n03: 611 images, 388G   (30 current, 581 old versions)\nkubelet: imageGCHighThresholdPercent=100  imageGCLowThresholdPercent=100"
+    },
+    {
+     "role": "assistant",
+     "text": "Old versions are never removed. Cleaning is effectively off, both thresholds are at 100. That was set on fra2 only, in the first batch of hosts; the newer regions have the normal values."
+    },
+    {
+     "role": "tool",
+     "text": "crictl rmi --prune   n03 -371G   n07 -364G   n08 -368G\nregion=fra2  state=PROVISIONING  age>10m : 0"
+    },
+    {
+     "role": "assistant",
+     "text": "All 47 waiting servers came up within six minutes after the cleanup. The hang in fra2 came from three hosts whose image disk was full of old game versions, plus a retry that always picked the same host. I set the thresholds to 80/70 as in the other regions, and placement now skips a host that reports disk pressure (PR 341). The remaining six hosts were between 71 and 93 percent, so they'd have been next within a couple of weeks."
+    }
+   ]
+  },
+  {
+   "id": "91e79a81-c338-56ff-b05d-50cb7ba1ce5a",
+   "project": "tallowmere/dispatch-api",
+   "started": "2026-02-24T18:05:00Z",
+   "ended": "2026-02-24T20:31:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "want an export button on the load board. csv. whatever filters are on screen should apply. customer team has been copy pasting the html table into a spreadsheet lol"
+    },
+    {
+     "role": "assistant",
+     "text": "Plan: a `GET /loads/export` endpoint that reuses `build_load_query`, so the file can never disagree with the screen, plus a button that passes the current filter string along. Before I write it: how many rows is the worst case?"
+    },
+    {
+     "role": "user",
+     "text": "end of quarter people pull everything. maybe 200k? also dont kill the api doing it"
+    },
+    {
+     "role": "tool",
+     "text": "bench: export of 184,220 loads\n  build list, then write     peak rss 1.9 GB   first byte 21.4s\n  server-side cursor, 1k     peak rss  96 MB   first byte  0.3s"
+    },
+    {
+     "role": "assistant",
+     "text": "Going with the server-side cursor and a streamed response. It runs against the read replica so a big pull doesn't compete with the desk. I'm also capping it at 250k rows; above that the button tells the user to narrow the dates."
+    },
+    {
+     "role": "user",
+     "text": "tried it, nice. 2 things: finance says carrier codes like 00417 show up as 417, and the accents in city names are broken when they double click the file"
+    },
+    {
+     "role": "assistant",
+     "text": "Both are the spreadsheet program guessing, the bytes are right. I added a UTF-8 byte order mark at the start, which sorts out the accents. For the codes there's no clean way in plain csv, so I added a second format, `?format=xlsx`, where carrier and customer codes are written as text cells."
+    },
+    {
+     "role": "tool",
+     "text": "tests/loads/test_export.py ............ 12 passed in 3.41s"
+    },
+    {
+     "role": "assistant",
+     "text": "Done and merged as PR 1868. The load board has an Export menu with two choices: CSV (streams, cap of 250k rows, reads from the replica) and Excel (codes kept as text, cap of 50k because that writer does hold the sheet in memory). Filters and sort order come from the same query builder as the screen. Times are written in the yard's local time with the offset, since that is what the board shows. Not done: scheduled exports by email, which somebody asked for in the PR comments and which should be its own ticket."
+    }
+   ]
+  },
+  {
+   "id": "55547dec-c73b-5d60-8324-896b516a42a1",
+   "project": "quillbay/booking-core",
+   "started": "2026-02-26T15:10:00Z",
+   "ended": "2026-02-26T16:58:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "front desks cant book slots that show as free. POST /appointments gives 409 slot_conflict. several clinics, all kinds of appts. BK-655"
+    },
+    {
+     "role": "assistant",
+     "text": "Taking one refused slot from the ticket and asking the database what it thinks is in the way."
+    },
+    {
+     "role": "tool",
+     "text": "select 'appointment' as kind, id, status, null as expires_at from appointments where provider_id=318 and starts_at='2026-02-26 16:30Z'\nunion all\nselect 'hold', id, null, expires_at from slot_holds where provider_id=318 and starts_at='2026-02-26 16:30Z';\n\n kind | id     | status | expires_at\n hold | 902117 |        | 2026-02-24 20:42Z"
+    },
+    {
+     "role": "assistant",
+     "text": "No appointment, but a hold that ran out two days ago. Holds are the 10 minute reservations made while a patient is filling in the online form. How many of these are lying around?"
+    },
+    {
+     "role": "tool",
+     "text": "select count(*) from slot_holds where expires_at < now();   6,418\nselect max(deleted_at) from slot_holds_audit;               2026-02-24 20:00Z\n\n$ kubectl get cronjob hold-sweeper\nNAME           SCHEDULE      SUSPEND   ACTIVE   LAST SCHEDULE\nhold-sweeper   */5 * * * *   True      0        43h"
+    },
+    {
+     "role": "user",
+     "text": "suspended?? oh. we suspended all the cronjobs for the cluster upgrade on tuesday"
+    },
+    {
+     "role": "assistant",
+     "text": "And this one was never switched back on. The other eleven are running, I checked."
+    },
+    {
+     "role": "tool",
+     "text": "cronjob.batch/hold-sweeper patched\nswept 6,418 expired holds"
+    },
+    {
+     "role": "assistant",
+     "text": "Front desks can book again. The 409s came from expired online holds that nobody was cleaning up: `hold-sweeper` had been suspended for Tuesday's cluster upgrade and stayed that way for 44 hours, while the conflict check counts any hold, expired or not. The job is running again. I also changed `find_conflicts` to ignore holds past their expiry (PR 512), so a sleeping sweeper can't block bookings any more. For the upgrade runbook I'd suggest a step that compares the list of suspended jobs before and after."
+    }
+   ]
+  },
+  {
+   "id": "d02bb840-a8c8-5b83-b59e-7c0b848f43ea",
+   "project": "emberlodge/metering",
+   "started": "2026-03-03T11:00:00Z",
+   "ended": "2026-03-03T13:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "hourly customers complain february invoices have too many hours. one guy says he only plays evenings and got billed 671h, the whole month is 672"
+    },
+    {
+     "role": "assistant",
+     "text": "671 of 672 means we think that his server practically never stopped. Looking at its start and stop events."
+    },
+    {
+     "role": "tool",
+     "text": "server 40417, events around one evening\n start  2026-02-11 18:02:11.204   host fra2-n05\n stop   2026-02-11 23:41:09.880   host fra2-n05\n start  2026-02-12 17:58:40.017   host waw1-n02\n stop   2026-02-12 17:58:38.912   host fra2-n05\n\nchronyc tracking: fra2-n05  System time: 1.812 s slow   service: inactive since 2026-01-29"
+    },
+    {
+     "role": "assistant",
+     "text": "On the 12th the stop event carries an earlier time than the start, because the two events come from different hosts and the clock on fra2-n05 is nearly two seconds behind; its time sync has been off since January. When the order flips our pairing finds a start without a stop and leaves the session open."
+    },
+    {
+     "role": "user",
+     "text": "makes sense, fix clocks + recalc?"
+    },
+    {
+     "role": "tool",
+     "text": "ansible fra2,waw1 -m service -a \"name=chronyd state=started enabled=yes\"   2 hosts changed\nmetering recalc --server 40417 --month 2026-02\n  before 671h   after 654h"
+    },
+    {
+     "role": "assistant",
+     "text": "Time sync is running again on both hosts that had it off, and the pairing now tolerates events up to 5 seconds out of order. The recalculation for this customer drops from 671 to 654 hours.\n\nMy reading is that the extra hours in the February invoices come from clock drift between hosts, which leaves some sessions open. The drop for this one customer is smaller than I'd have expected for someone who plays evenings only, so I'd check a few more before we send credits. A recalculation for everybody takes about four hours and I haven't started it."
+    }
+   ]
+  },
+  {
+   "id": "ff260000-8b4e-55b3-b947-786603aef526",
+   "project": "quillbay/claims-export",
+   "started": "2026-03-04T10:00:00Z",
+   "ended": "2026-03-04T11:21:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "claims export on staging dies with \"permission denied for schema claims_archive\". prod is fine. i need staging working for the payer demo thursday"
+    },
+    {
+     "role": "assistant",
+     "text": "If prod is fine then the code probably is too, and something about the staging database differs. When did it last work there?"
+    },
+    {
+     "role": "tool",
+     "text": "staging claims-export history\n2026-02-27  ok\n2026-02-28  ok\n2026-03-02  psycopg.errors.InsufficientPrivilege: permission denied for schema claims_archive\n2026-03-03  same\nstaging-db: restored from prod snapshot 2026-03-01 22:10 by refresh_staging.sh"
+    },
+    {
+     "role": "assistant",
+     "text": "It broke with Sunday's refresh. Reading the refresh script."
+    },
+    {
+     "role": "tool",
+     "text": "$ grep pg_restore ops/refresh_staging.sh\npg_restore --clean --no-owner --no-privileges -d \"$STAGING_URL\" \"$DUMP\"\n\nstaging=> \\dn+ claims_archive\n      Name      |    Owner    | Access privileges\n claims_archive | stg_admin   |"
+    },
+    {
+     "role": "assistant",
+     "text": "`--no-privileges` drops every GRANT on restore. That's deliberate, since prod roles don't exist on staging, but nothing puts the staging grants back afterwards. This is the first refresh since the archive schema was split off in January, so nobody has hit it before."
+    },
+    {
+     "role": "user",
+     "text": "can u just grant it by hand for now and fix the script after"
+    },
+    {
+     "role": "tool",
+     "text": "GRANT USAGE ON SCHEMA claims_archive TO claims_export_stg;  GRANT\nGRANT SELECT, INSERT ON ALL TABLES IN SCHEMA claims_archive TO claims_export_stg;  GRANT\nexport run: 412 claims, file written"
+    },
+    {
+     "role": "assistant",
+     "text": "Staging is good for Thursday; the export just ran end to end with 412 claims. The reason was the Sunday database refresh, which restores without privileges and left the export role with no access to `claims_archive`. I added `ops/staging_grants.sql` and the refresh script now runs it as its last step (PR 88), so the next refresh won't bring this back. Nothing was changed in production."
+    }
+   ]
+  },
+  {
+   "id": "7b43b112-ecfd-5612-a7f2-409a43e4494a",
+   "project": "tallowmere/manifest-loader",
+   "started": "2026-03-09T13:10:00Z",
+   "ended": "2026-03-09T14:22:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "morning. manifests for corvane terminals are empty in the yard screen but the nightly job is green?? all other partners came in fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Green with nothing loaded usually means that rows were read and then thrown away. Comparing last night's run with Saturday's."
+    },
+    {
+     "role": "tool",
+     "text": "run 2026-03-07  partner=corvane  file=CVN_20260307.txt  lines=1846  loaded=1846  rejected=0\nrun 2026-03-08  partner=corvane  file=CVN_20260308.txt  lines=1791  loaded=0     rejected=1791 (container_no missing)\nexit status 0\n\n$ head -2 CVN_20260307.txt\nvessel|voyage|container_no|size|gross_kg|consignee\nMV Ostrander|113W|XQZU4081223|40HC|21840|Pell Harbor Cold Store\n$ head -2 CVN_20260308.txt\nvessel;voyage;container_no;size;gross_kg;consignee\nMV Ostrander;114W;XQZU4090117;40HC;19275;Pell Harbor Cold Store"
+    },
+    {
+     "role": "assistant",
+     "text": "They changed the separator. Up to Saturday it was a pipe, Sunday's file uses semicolons. We split on the pipe, get one giant column, find no container number and reject every line. Rejected lines only bump a counter, so the job still ends happily."
+    },
+    {
+     "role": "user",
+     "text": "ugh. nobody told us. can we get todays in before 10, the yard is blind"
+    },
+    {
+     "role": "assistant",
+     "text": "Re-ran Sunday's file by hand with `--delimiter ';'` and 1,791 rows are in, so the yard screen is populated as of 13:34. Now the permanent part."
+    },
+    {
+     "role": "tool",
+     "text": "manifest-loader $ pytest -q tests/test_parse.py\n.................  17 passed"
+    },
+    {
+     "role": "assistant",
+     "text": "Summary: Corvane moved from pipe to semicolon in the file for 8 March and our parser rejected all 1,791 lines without failing. Two changes in PR 402. The separator is now detected from the header row for each partner, accepting pipe, semicolon, comma and tab. And a run where a file has lines but none of them load now exits 1 and pages. I drafted a note to Corvane's data desk asking for notice of format changes; it's in the PR description for you to send."
+    }
+   ]
+  },
+  {
+   "id": "a905b822-23b7-5671-b733-60795173fd28",
+   "project": "quillbay/booking-core",
+   "started": "2026-03-10T16:35:00Z",
+   "ended": "2026-03-10T18:09:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "clinics in arizona see every appointment one hour later than it should be, since sunday. everybody else is ok. BK-689"
+    },
+    {
+     "role": "assistant",
+     "text": "Clocks changed on Sunday the 8th nearly everywhere in the US, but not in Arizona. So something is applying the change to clinics that shouldn't have it. I'll look at the timezone data in the image first."
+    },
+    {
+     "role": "tool",
+     "text": "$ python -c \"import tzdata; print(tzdata.IANA_VERSION)\"\n2020a\n$ grep -i tz requirements.txt\ntzdata==2020.1\npytz==2020.1"
+    },
+    {
+     "role": "assistant",
+     "text": "The timezone package has been pinned for six years. That's a poor thing to have in a scheduling product, and an old rules file is a very plausible reason for clocks being off right after a change."
+    },
+    {
+     "role": "user",
+     "text": "yikes. bump it"
+    },
+    {
+     "role": "tool",
+     "text": "tzdata 2020.1 -> 2026.1, pytz removed (zoneinfo)\ntests/test_timezones.py  31 passed\ndeployed booking-core 2026.10.2\n\nGET /clinics/saguaro-flats/day/2026-03-10\n first appointment 08:00 local, stored 15:00Z   OK"
+    },
+    {
+     "role": "assistant",
+     "text": "Checked Saguaro Flats after the deploy: the first appointment shows 08:00, stored as 15:00Z, which is right for Arizona."
+    },
+    {
+     "role": "user",
+     "text": "great, closing the ticket"
+    },
+    {
+     "role": "assistant",
+     "text": "For the record on BK-689: Arizona clinics showed appointments an hour late after the 8 March clock change. I put this down to timezone data from 2020 in the booking-core image and brought it up to date, and the clinic I looked at is correct after the deploy. The stored times were right all along, only the display was off, so no appointment needs moving. The package is no longer pinned to an exact version and will be picked up by the monthly bump."
+    }
+   ]
+  },
+  {
+   "id": "d3003d6d-4563-5b64-8a16-9f6e4b8bf2ac",
+   "project": "tallowmere/yard-etl",
+   "started": "2026-03-19T09:40:00Z",
+   "ended": "2026-03-19T11:18:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "avg dwell on the yard dashboard says 61h for brannock. yard manager swears its about 30. pell harbor looks doubled as well, the other yards seem ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Dwell is gate_in to gate_out per container visit. If a gate event shows up more than once the hours get summed more than once, so I'm looking for repeated events at those two yards first."
+    },
+    {
+     "role": "tool",
+     "text": "select yard_code, device_fw, count(*) as repeats\nfrom raw_gate_events e\nwhere exists (select 1 from raw_gate_events d where d.container_no = e.container_no\n  and d.event_type = e.event_type and d.id < e.id and e.ts - d.ts < interval '2 minutes')\ngroup by 1,2 order by 3 desc;\n\n yard_code | device_fw | repeats\n BRN       | 4.2.1     | 611\n PLH       | 4.2.1     | 333\n DOR       | 4.1.8     |   4"
+    },
+    {
+     "role": "assistant",
+     "text": "Brannock and Pell Harbor are the two yards on scanner firmware 4.2.1, and they're the only ones with a real number of repeats. The handhelds appear to re-send the last scan whenever they drop off wifi and reconnect."
+    },
+    {
+     "role": "user",
+     "text": "yes they upgraded those two first. makes sense"
+    },
+    {
+     "role": "assistant",
+     "text": "Added a dedupe step in `stg_gate_events`: same container, same event type, within two minutes, keep the first."
+    },
+    {
+     "role": "tool",
+     "text": "dbt run -s stg_gate_events+\nCompleted successfully. PASS=9 WARN=0 ERROR=0"
+    },
+    {
+     "role": "assistant",
+     "text": "Conclusion: the inflated dwell at Brannock and Pell Harbor comes from handheld scanners on firmware 4.2.1 re-sending gate scans after a reconnect. The dedupe is merged and runs from tonight. I haven't compared the dashboard after the change since the mart only rebuilds at 02:00, so have a look tomorrow. Worth telling the scanner supplier too, with the 944 repeats as evidence."
+    }
+   ]
+  },
+  {
+   "id": "b47dbc5e-9c1f-5e62-a6d2-d2518a0e1c0f",
+   "project": "quillbay/booking-core",
+   "started": "2026-03-24T15:00:00Z",
+   "ended": "2026-03-24T16:47:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "red mesa called, still one hour late on the day view. they say it never got better. 5 more arizona clinics confirm. i closed BK-689 two weeks ago.."
+    },
+    {
+     "role": "assistant",
+     "text": "Then the package bump didn't do what I claimed. US clock rules haven't changed since 2007, so even the 2020 file had them right, and I should have noticed that at the time. Comparing Red Mesa with the clinic I checked back then."
+    },
+    {
+     "role": "tool",
+     "text": "select slug, tz, created_via from clinics where state='AZ' order by tz;\n saguaro-flats   America/Phoenix   manual\n dry-creek       America/Phoenix   manual\n red-mesa        US/Mountain       import_2025_11\n ocotillo        US/Mountain       import_2025_11\n palo-hondo      US/Mountain       import_2025_11\n ... (6 rows with US/Mountain, all import_2025_11)"
+    },
+    {
+     "role": "assistant",
+     "text": "There it is. US/Mountain is the Denver zone, which does move its clocks. Arizona needs America/Phoenix. In winter the two are identical, so nobody could see it between the November import and 8 March. Saguaro Flats was set up by hand with the right zone, and that's the one I happened to test."
+    },
+    {
+     "role": "user",
+     "text": "so it was never the library"
+    },
+    {
+     "role": "tool",
+     "text": "UPDATE clinics SET tz='America/Phoenix' WHERE state='AZ' AND tz='US/Mountain';   UPDATE 6\nGET /clinics/red-mesa/day/2026-03-24   first appointment 07:30 local   OK (confirmed by phone)"
+    },
+    {
+     "role": "assistant",
+     "text": "Never the library. The bump on the 10th was good housekeeping and had no effect on this problem. The six clinics from the November import carried the wrong zone, and the importer guessed it from \"Mountain\" in the customer's spreadsheet. They're corrected, and Red Mesa confirmed by phone that the day view matches their paper list. `import_clinics` now derives the zone from the postal address and refuses the old US/ aliases (PR 547). I also looked for the same mistake in other states and found one in Indiana, which I've put on BK-689 for you to confirm with the clinic."
+    }
+   ]
+  },
+  {
+   "id": "a7b6a5ae-3819-583a-aa0d-ec52c32942bd",
+   "project": "emberlodge/metering",
+   "started": "2026-03-27T09:20:00Z",
+   "ended": "2026-03-27T13:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "back to the hours. recalced everyone after the clock fix, evening-only customers still show 600+. finance wants an answer before april invoices"
+    },
+    {
+     "role": "assistant",
+     "text": "In that case the drift can't be the main thing. Taking the same server as last time and going hour by hour through a night when nobody was on it."
+    },
+    {
+     "role": "tool",
+     "text": "server 40417, 2026-03-14 (owner put it to sleep 23:10)\nhour   state in panel   heartbeats   billed\n23     running->asleep  120          1.0\n00     asleep           120          1.0\n01     asleep           120          1.0\n...\nheartbeat payload: {\"server\":40417,\"ts\":...,\"state\":\"hibernated\"}\n\naggregate.sql:  billed_hours = count(distinct hour) where heartbeat exists"
+    },
+    {
+     "role": "assistant",
+     "text": "There we are. When a server goes to sleep the game process stops, but the little agent beside it keeps reporting every 30 seconds, with state \"hibernated\". The aggregation counts an hour as billable if there's any heartbeat at all and never looks at the state. A sleeping server gets billed like a running one."
+    },
+    {
+     "role": "user",
+     "text": "since when??"
+    },
+    {
+     "role": "tool",
+     "text": "git log agent/: \"keep agent alive during sleep for faster wake\"   2026-01-20\naffected: hourly plan, at least one sleep hour since 2026-01-20: 214 accounts, 61,480 hours"
+    },
+    {
+     "role": "assistant",
+     "text": "Since 20 January, when the agent was changed to stay alive so servers wake up faster. The clocks did run apart, but by 1.8 seconds at worst, and that explains 17 hours on this account, not five hundred. I take back what I wrote on the 3rd.\n\nFor finance: hourly customers were charged for the time their servers were asleep. `aggregate.sql` now counts only heartbeats with state \"running\". 214 accounts are affected with 61,480 hours too many over January to March; the credit list is in `reports/sleep_hours_credit.csv`. April invoices will be correct without any more work. The 5 second tolerance from last time stays in."
+    }
+   ]
+  },
+  {
+   "id": "ddc1b6c8-e57a-591e-8036-9f031cbd3da5",
+   "project": "tallowmere/driver-app",
+   "started": "2026-03-30T16:12:00Z",
+   "ended": "2026-03-30T18:47:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "some android drivers dont get the new load push anymore. they still see the load if they open the app. DRV-344 has 14 names"
+    },
+    {
+     "role": "assistant",
+     "text": "Taking the 14 names from DRV-344 and looking at what the sender recorded for each one."
+    },
+    {
+     "role": "tool",
+     "text": "select d.driver_id, t.platform, t.created_at::date, t.is_primary, s.last_result\nfrom push_tokens t join drivers d using(driver_id) left join push_sends s using(token_id)\nwhere d.driver_id in (...) order by 1,3;\n\n driver_id | platform | created_at | is_primary | last_result\n 2210      | android  | 2025-11-02 | t          | UNREGISTERED\n 2210      | android  | 2026-03-12 | f          |\n 2284      | android  | 2025-10-19 | t          | UNREGISTERED\n 2284      | android  | 2026-03-15 | f          |\n ...  (14 of 14 follow the same pattern)"
+    },
+    {
+     "role": "assistant",
+     "text": "Every one of them has two rows. The old token is marked primary and comes back as UNREGISTERED, and a newer one exists that we never try. Did these people reinstall the app in the middle of March?"
+    },
+    {
+     "role": "user",
+     "text": "oh. yeah support told everyone with the frozen map screen to delete and reinstall"
+    },
+    {
+     "role": "assistant",
+     "text": "That fits. On android a reinstall gives the phone a new device id, so our upsert in `register_token` (keyed on device id) inserts a second row instead of replacing the first, and `is_primary` stays where it was. We then keep sending to a phone installation that no longer exists."
+    },
+    {
+     "role": "tool",
+     "text": "update push_tokens: 1 row primary per driver, newest wins\nUPDATE 163\ntest push to driver 2210: delivered"
+    },
+    {
+     "role": "assistant",
+     "text": "Fixed. Reinstalling left a dead token as primary, so pushes for those drivers went nowhere. It affected 163 android drivers in total, not only the 14 on the ticket. From now on registering a token makes it the primary one for that driver, and an UNREGISTERED answer deletes the row and tries the next newest. iPhones keep the same id over a reinstall, so they don't have this problem. Released with server 2026.13, no app update needed."
+    }
+   ]
+  },
+  {
+   "id": "243dda2b-6608-5044-8bff-cd05350a2081",
+   "project": "quillbay/booking-core",
+   "started": "2026-04-02T13:00:00Z",
+   "ended": "2026-04-02T18:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "BK-731 when someone cancels we want the slot offered to people on the waiting list automatically. right now the front desk calls down a paper list"
+    },
+    {
+     "role": "assistant",
+     "text": "The main choice is one at a time or everybody at once. Offering to everybody fills the slot faster but most people get \"sorry, gone\", and clinics tend to hate that. One at a time is kinder but slow if each person sits on it for an hour."
+    },
+    {
+     "role": "user",
+     "text": "one at a time. but not too slow, a cancel for tomorrow is worthless if it takes all day"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the time a person has to answer should depend on how far away the slot is: 20 minutes if it's within 24 hours, 2 hours if it's within a week, otherwise 12 hours. No offers between 21:00 and 08:00 clinic time."
+    },
+    {
+     "role": "tool",
+     "text": "booking_core/waitlist.py\n  def offer_next_in_line(slot): ...\n  def on_offer_expired(offer): offer_next_in_line(offer.slot)\n  order by priority desc, joined_at asc; must match visit type, provider or \"any\", and duration\ntests/test_waitlist.py  22 passed"
+    },
+    {
+     "role": "user",
+     "text": "what if the slot is in like 90 min"
+    },
+    {
+     "role": "assistant",
+     "text": "Under 3 hours we don't offer it at all and the desk gets a note instead, because hardly anyone can make it and an open offer would stop the desk from giving it to a walk-in."
+    },
+    {
+     "role": "assistant",
+     "text": "BK-731 is done and behind the clinic setting `waitlist_autofill`, off by default. A cancellation calls `offer_next_in_line`, which places a hold on the slot and sends one offer to the first person who matches. If they decline or the time runs out the next person gets it, and when the list is empty the slot goes back to normal. The desk sees the current offer on the day view and can take the slot back at any time. Two pilot clinics are switched on from Monday. We don't handle people who want several visits in a row, those stay manual."
+    }
+   ]
+  },
+  {
+   "id": "dc4fc4f4-c050-50a6-80dc-107101f7a029",
+   "project": "tallowmere/yard-etl",
+   "started": "2026-04-07T08:15:00Z",
+   "ended": "2026-04-07T10:52:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "brannock dwell is STILL double. the dedupe has been live since the 20th. mgr is sending me screenshots daily"
+    },
+    {
+     "role": "assistant",
+     "text": "Then I should size the repeats properly this time, which I didn't do in March. Comparing the hours before and after the dedupe, then walking the mart query one join at a time."
+    },
+    {
+     "role": "tool",
+     "text": "brannock, march\n  gate events before dedupe   48,210\n  gate events after dedupe    47,599   (-1.3%)\n  sum(dwell_h) / count(distinct container) after fct_visits   30.4\n  sum(dwell_h) / count(distinct container) after join dim_yard   60.8\n\nselect yard_code, yard_key, valid_from, valid_to from dim_yard where yard_code in ('BRN','PLH');\n BRN | 1007 | 2019-01-01 | 2026-03-01\n BRN | 1093 | 2026-03-02 | null\n PLH | 1012 | 2019-01-01 | 2026-03-01\n PLH | 1094 | 2026-03-02 | null"
+    },
+    {
+     "role": "assistant",
+     "text": "The number is right until the join to `dim_yard` and exactly doubles there. Both yards were re-registered under the new lease entity on 2 March and now have two rows. The mart joins on yard_code alone, so every visit matches both, the hours are summed twice and the distinct container count hides it."
+    },
+    {
+     "role": "user",
+     "text": "so the scanner thing was nothing??"
+    },
+    {
+     "role": "assistant",
+     "text": "It was real but tiny, a bit over 1% of events. So much for my firmware theory from the 19th: it happened to be the same two yards, and I stopped looking once the pattern fitted."
+    },
+    {
+     "role": "tool",
+     "text": "dbt run -s fct_visits mart_dwell --vars '{\"start\":\"2026-03-02\"}'   PASS=4\nbrannock march dwell 30.4   pell harbor 27.9"
+    },
+    {
+     "role": "assistant",
+     "text": "Real cause: two versions of the same yard in `dim_yard` and a join without a date condition. The join now requires the gate_in date to fall between valid_from and valid_to, and I rebuilt the mart from 2 March. Brannock reads 30.4h, which is what the manager has been saying. I kept the dedupe because it does no harm, and added a test that fails if a visit appears more than once in the mart. Dorrance yard gets re-registered in June and would have done the same."
+    }
+   ]
+  },
+  {
+   "id": "4fbd12ee-1267-5fcc-bbce-5edd16577073",
+   "project": "emberlodge/edge-proxy",
+   "started": "2026-04-09T17:30:00Z",
+   "ended": "2026-04-09T18:52:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "world uploads in the panel file manager fail with 413 since this afternoon. small files ok. PNL-871"
+    },
+    {
+     "role": "assistant",
+     "text": "Something in the chain has a size limit. Finding out which hop answers with the 413 first."
+    },
+    {
+     "role": "tool",
+     "text": "$ curl -si -X POST https://panel.emberlodge.example/files/upload -F f=@world_300m.zip | head -4\nHTTP/2 413\nserver: edge-proxy\ncontent-type: text/html\n\npanel app log for the same minute: (no request)"
+    },
+    {
+     "role": "assistant",
+     "text": "The edge proxy refuses it and the panel application never sees the request. What happened to the proxy config today?"
+    },
+    {
+     "role": "tool",
+     "text": "$ git log -1 --format='%h %s %ad' -- templates/server.conf.tmpl\n77af0d3 split server template into partials   Thu Apr 9 13:06\n\n-    client_max_body_size 2g;\n+    {{ template \"limits\" . }}\n\npartials/limits.tmpl: (file defines \"limit\", not \"limits\"; renders to an empty string)"
+    },
+    {
+     "role": "assistant",
+     "text": "Today's template split lost the setting. The partial is called \"limit\", the include asks for \"limits\", the template engine returns nothing without an error, and the proxy falls back to its built-in maximum of 1 MB."
+    },
+    {
+     "role": "user",
+     "text": "lol. ok fix, and why did the tests not catch it"
+    },
+    {
+     "role": "tool",
+     "text": "curl again with world_300m.zip: HTTP/2 201\nconfig test: rendered server.conf contains client_max_body_size 2g   ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Uploads work again up to 2 GB, tested with a 300 MB world. The cause was a typo in a partial name in today's edge-proxy template refactor, which dropped `client_max_body_size` so everything above 1 MB was refused at the proxy. The tests only checked that the rendered file was valid, and it was valid. The template engine now fails on an unknown partial, and there's a test for the size limit itself. This has been broken from 13:20 to 18:40."
+    }
+   ]
+  },
+  {
+   "id": "a8c73bc2-5bb0-5d3e-ab64-491c4a7ce174",
+   "project": "quillbay/patient-portal",
+   "started": "2026-04-14T09:15:00Z",
+   "ended": "2026-04-14T10:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "patient portal login takes 4-5 seconds, it used to be instant. support has 30+ complaints this month. PTL-212"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking what changed on the login path in the last couple of months."
+    },
+    {
+     "role": "tool",
+     "text": "$ git log --oneline --since=2026-02-01 -- portal/auth/\ne41b7aa  raise bcrypt cost 10 -> 13 (pentest finding 7)     2026-03-05\n0c9d2f1  copy change on login page                          2026-02-19\n\npods: patient-portal cpu during login burst 92% of limit"
+    },
+    {
+     "role": "assistant",
+     "text": "There's a good candidate. Every step up in bcrypt cost doubles the work, so going from 10 to 13 makes checking a password eight times as expensive, and the pods are close to their CPU limit when many people log in at once."
+    },
+    {
+     "role": "user",
+     "text": "pentest people wanted 12 minimum i think. can we go to 12"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, 12 satisfies the finding. Existing hashes get rewritten to 12 the next time each person logs in, so the gain comes gradually. I'm also raising the CPU limit from 500m to 1 core so that bursts don't queue."
+    },
+    {
+     "role": "tool",
+     "text": "BCRYPT_COST=12\ndeployed patient-portal 2026.16.0\nsynthetic login (fresh test account): 0.41s"
+    },
+    {
+     "role": "assistant",
+     "text": "My conclusion for PTL-212 is that the slow logins come from the bcrypt cost increase on 5 March, made worse by a tight CPU limit. Cost is now 12, the pods have twice the CPU, and a test login takes 0.41 seconds. Real patients will see it improve over the next weeks as their hashes get rewritten. If support still gets complaints in two weeks, reopen the ticket and we'll trace a real account."
+    }
+   ]
+  },
+  {
+   "id": "b271fdf2-1e5e-55dc-8672-f63513874e1e",
+   "project": "tallowmere/rates-service",
+   "started": "2026-04-16T13:20:00Z",
+   "ended": "2026-04-16T18:41:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "RATE-588. rates-service runs out of db connections, a restart fixes it for ~2 hours and then its back. same message we had on dispatch in feb so prob the same thing?"
+    },
+    {
+     "role": "assistant",
+     "text": "Maybe, but the shape is different. In February everything fell over within five minutes. A two hour climb looks more like connections that never come back. Graphing the count since the last restart."
+    },
+    {
+     "role": "tool",
+     "text": "rates-service checked-out connections, restarted 11:02\n11:10   1\n11:30   3\n12:00   6\n12:30  10\n13:00  14\n13:08  15   sqlalchemy.exc.TimeoutError: QueuePool limit of size 10 overflow 5 reached, connection timed out, timeout 30.00\n\nall 15 idle, last query: SELECT index_value FROM fuel_index WHERE region = $1 AND week = $2"
+    },
+    {
+     "role": "assistant",
+     "text": "Every stuck connection last ran the same fuel index query, so I'm reading the function that owns it."
+    },
+    {
+     "role": "tool",
+     "text": "def fuel_surcharge_for(region, week):\n    db = Session()\n    row = db.execute(FUEL_SQL, (region, week)).first()\n    if row is None:\n        log.warning(\"no fuel index for %s %s\", region, week)\n        return Decimal(\"0\")\n    value = row.index_value\n    db.close()\n    return value"
+    },
+    {
+     "role": "assistant",
+     "text": "Found it, and it isn't the February problem, nothing here waits on an outside service. When a region has no index for the week the function returns early and skips `db.close()`. One connection is lost per call. Prairie North has had no index row since Monday, which is why it started this week."
+    },
+    {
+     "role": "user",
+     "text": "wait so those quotes went out with zero fuel surcharge??"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes. 212 Prairie North quotes since Monday the 13th carry a surcharge of 0.\n\nWrap-up for RATE-588: a leaked session on the \"no index\" path of `fuel_surcharge_for`. It now uses `with Session() as db`, so the connection goes back whatever happens, and a missing week raises `MissingFuelIndex` and uses the last known week instead of zero. Checked-out connections have been flat at 2 for four hours. Pricing has to decide what to do about the 212 quotes; the list is on the ticket."
+    }
+   ]
+  },
+  {
+   "id": "f6408f24-f406-5eb4-9ccf-ce537c8b719e",
+   "project": "tallowmere/rates-service",
+   "started": "2026-04-21T14:00:00Z",
+   "ended": "2026-04-21T15:36:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "RATE-601 a customer says the canada lanes quoted yesterday are about 3-4% too high compared to what they get when they do the math themselves. can you find out why"
+    },
+    {
+     "role": "assistant",
+     "text": "Yesterday was a Monday, so the first thing I'd check is which exchange rate those quotes picked up."
+    },
+    {
+     "role": "tool",
+     "text": "select quote_id, created_at, fx_rate, fx_as_of from quotes\nwhere currency='CAD' and created_at::date='2026-04-20' order by created_at limit 4;\n\n Q-88120 | 2026-04-20 11:02 | 1.3710 | 2026-04-17\n Q-88131 | 2026-04-20 11:40 | 1.3710 | 2026-04-17\n Q-88144 | 2026-04-20 12:15 | 1.3710 | 2026-04-17\n Q-88190 | 2026-04-20 16:55 | 1.3688 | 2026-04-20"
+    },
+    {
+     "role": "assistant",
+     "text": "Everything quoted before the midday refresh on Monday used Friday's rate. The feed publishes nothing on Saturday or Sunday and we only pull at 16:00 UTC, so Monday morning runs on a three day old number."
+    },
+    {
+     "role": "user",
+     "text": "ok that would do it. can we just refresh earlier"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes. The feed has a Sunday evening indicative rate that we've been ignoring."
+    },
+    {
+     "role": "tool",
+     "text": "crontab: fx_pull\n- 0 16 * * 1-5\n+ 0 22 * * 0\n+ 0 6,16 * * 1-5"
+    },
+    {
+     "role": "assistant",
+     "text": "Conclusion on RATE-601: Canada quotes made on Monday morning were priced with Friday's exchange rate because the feed was only pulled at 16:00 on weekdays. I added a pull on Sunday at 22:00 and one at 06:00 on weekdays, and a quote now logs a warning if its rate is older than 24 hours. I'd tell the customer that the stale rate is the reason and offer to re-quote the three loads."
+    }
+   ]
+  },
+  {
+   "id": "b3562080-b53a-5351-8c8f-f1a1cad7edcf",
+   "project": "emberlodge/ops-notes",
+   "started": "2026-04-24T14:00:00Z",
+   "ended": "2026-04-24T16:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "i'm handing ops over to bram for 3 weeks. turn my scribbles into something readable: fra2 disks, sleep hours credits, upload limit typo, scheduler memory alert, ddos drill, status page texts, the kernel thing, who has the waw1 colo contact"
+    },
+    {
+     "role": "assistant",
+     "text": "Sorting these into done, running and needs a decision. I'll look up the state of each so Bram doesn't inherit guesses."
+    },
+    {
+     "role": "tool",
+     "text": "fra2 image disks      highest 74%, thresholds 80/70 active\nsleep hours credits   209 of 214 accounts credited, 5 waiting for a tax id\nupload limit          test in place since 9 April\nscheduler             goroutines 70 to 90, alert never fired\nddos drill            planned 7 May, 14:00 UTC, waw1 only\nkernel update         not planned, 38 hosts behind"
+    },
+    {
+     "role": "assistant",
+     "text": "Five of the eight are finished and only need one line. The kernel update has no owner and no date. Do you want Bram to plan it or only to know about it?"
+    },
+    {
+     "role": "user",
+     "text": "only know. i do that when im back. status page: he can post, but outages over 30 min go through me or katrin"
+    },
+    {
+     "role": "assistant",
+     "text": "Added. I also moved phone numbers out of the text and point to the contact sheet instead, since the page is visible to the whole company."
+    },
+    {
+     "role": "tool",
+     "text": "wrote handover/2026-04-24-bram.md   (1 page)"
+    },
+    {
+     "role": "assistant",
+     "text": "The handover for Bram is one page with three blocks. Done, for information: fra2 disks, upload limit, scheduler alert. Running: 5 open credits for the sleep hours, waiting for tax ids from the customers. Coming up: DDoS drill on 7 May at 14:00 UTC in waw1, where Bram gives the start signal and Katrin watches the traffic. Rules: the status page is his to use, but anything over 30 minutes goes through you or Katrin first. The kernel update is listed as \"not yours, don't start it\". The colo contact for waw1 is in the contact sheet under facilities."
+    }
+   ]
+  },
+  {
+   "id": "e15c80ba-e600-5b1c-ac31-a50c0adf8e3c",
+   "project": "tallowmere/dispatch-api",
+   "started": "2026-04-29T09:05:00Z",
+   "ended": "2026-04-29T13:48:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "DSP-2390: when a driver has bad signal the app retries accept and we sometimes end up with two assignments for one load. want idempotency on POST /loads/{id}/assign. suggest something boring"
+    },
+    {
+     "role": "assistant",
+     "text": "Boring version: the app sends an `Idempotency-Key` header it generates once per tap, we store the key with the response, and a retry with the same key gets the stored response back. The storage can be a plain Postgres table, there's no need for a new service. Three things to agree on: how long keys live, what happens when the same key arrives with a different body, and what happens when the first request is still running."
+    },
+    {
+     "role": "user",
+     "text": "24h is plenty. different body = client bug, make it loud. still running, idk you pick"
+    },
+    {
+     "role": "assistant",
+     "text": "For a request still in flight I'd answer 425 with a Retry-After of 1 second. The app already backs off on that. Blocking would hold a connection, and we know how that ends."
+    },
+    {
+     "role": "tool",
+     "text": "create table idempotency_keys (\n  key uuid primary key, route text not null, body_sha256 bytea not null,\n  status smallint, response jsonb, created_at timestamptz default now());\n\ntests/loads/test_idempotency.py\n  same key same body returns the first response ....... ok\n  same key other body -> 422 .......................... ok\n  concurrent same key, one winner ..................... ok\n  key older than 24h is treated as new ................ ok"
+    },
+    {
+     "role": "user",
+     "text": "what about old app versions that dont send the header"
+    },
+    {
+     "role": "assistant",
+     "text": "They keep working as they do today. The header is optional until version 5.9 is the minimum, then we make it required.\n\nDSP-2390 is merged behind the flag `assign_idempotency`, on for the internal fleet since 13:30. One tap is one key, keys last 24 hours, a repeat returns the stored answer, the same key with a different body gives 422, and a repeat while the first is still running gets 425. A cleanup job deletes old keys at 03:15. The driver-app half (generate the key on tap and reuse it on retry) is in its own PR and ships with 5.8."
+    }
+   ]
+  },
+  {
+   "id": "98e9d1d9-5b28-57c0-ad18-fc56c93d950a",
+   "project": "quillbay/patient-portal",
+   "started": "2026-04-30T08:30:00Z",
+   "ended": "2026-04-30T11:12:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "PTL-212 reopened, login is still 4+ sec for actual patients. test account is fast"
+    },
+    {
+     "role": "assistant",
+     "text": "That difference is the clue. Last time I only timed a brand new account. I'll trace a login of a long-standing patient, with their id masked."
+    },
+    {
+     "role": "tool",
+     "text": "trace login  patient=****8821  total 4.31s\n  load user                         0.006s\n  verify password (bcrypt 13)       0.184s\n  failed_attempts_since_last_ok()   4.052s\n  create session                    0.011s\n\nSeq Scan on login_audit  (rows=58,911,204)\n  Filter: (patient_id = $1 AND created_at > $2)\n  Rows Removed by Filter: 58,911,197"
+    },
+    {
+     "role": "assistant",
+     "text": "Four of the 4.3 seconds are one query on the audit table. Verifying the password takes 0.18 s even at the old, higher cost, so I had the wrong suspect on the 14th."
+    },
+    {
+     "role": "user",
+     "text": "why is a new account fast then"
+    },
+    {
+     "role": "assistant",
+     "text": "For an account without any earlier login the function returns right away and never runs the query. That's precisely why my test looked good."
+    },
+    {
+     "role": "tool",
+     "text": "create index concurrently login_audit_patient_created on login_audit (patient_id, created_at desc);\nCREATE INDEX   (11m 40s)\ntrace login patient=****8821  total 0.23s"
+    },
+    {
+     "role": "assistant",
+     "text": "Fixed for real accounts: 4.3 s down to 0.23 s on the same patient, and p95 over the last half hour is 0.35 s.\n\nThe delay came from `failed_attempts_since_last_ok()` scanning all 59 million rows of `login_audit` at every login, because the table never had an index on patient. It got slower week by week as the table grew, which is why it felt like something had changed in March. Lowering the bcrypt cost saved maybe a tenth of a second, so from a performance point of view we could go back to 13 if security prefers that. I've added a slow query alert for the portal at 500 ms."
+    }
+   ]
+  },
+  {
+   "id": "7e59178c-d17a-5ddf-a490-81eaf43f6b03",
+   "project": "emberlodge/metering",
+   "started": "2026-05-01T07:05:00Z",
+   "ended": "2026-05-01T10:48:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "metering-aggregator OOMKilled at 00:10 and in a crash loop since, no april invoices yet. it ran fine all month"
+    },
+    {
+     "role": "assistant",
+     "text": "Fine all month and dead ten minutes into the 1st points to the month close and not to the hourly run. Checking what it was doing when it died."
+    },
+    {
+     "role": "tool",
+     "text": "00:05:00 month_close start month=2026-04\n00:05:02 loading heartbeats 2026-04-01..2026-04-30\n00:09:51 rows=38,000,000 rss=3.9Gi\n00:10:07 OOMKilled (limit 4Gi)   -> restart -> month_close start ...\n\nrows per month:  jan 19.2M   feb 22.8M   mar 31.5M   apr 44.1M"
+    },
+    {
+     "role": "assistant",
+     "text": "The month close reads every heartbeat of the month into memory and then groups it in Python. March just about fitted into 4Gi, April has 40% more rows and doesn't. On every restart it begins again from zero."
+    },
+    {
+     "role": "user",
+     "text": "finance needs them today. quick and dirty first?"
+    },
+    {
+     "role": "tool",
+     "text": "limit 4Gi -> 8Gi (temporary)\nmonth_close finished 08:21, peak rss 5.6Gi, 9,204 invoices drafted"
+    },
+    {
+     "role": "assistant",
+     "text": "Invoices are drafted. Now the lasting version: one query per day that groups inside the database, and only the daily sums come back."
+    },
+    {
+     "role": "tool",
+     "text": "month_close (new) month=2026-04: 6m 12s, peak rss 210Mi\ndiff against the 8Gi run: 0 of 9,204 invoices differ"
+    },
+    {
+     "role": "assistant",
+     "text": "April is closed and the 9,204 drafts are with finance. The aggregator ran out of memory because closing a month loaded all raw heartbeats at once, 44 million for April, and that crossed the 4Gi limit for the first time. The new version adds up day by day in SQL, needs 210Mi and gives the same result to the cent. It remembers which days are finished, so a restart continues instead of starting over. The limit is back at 4Gi. PR 118."
+    }
+   ]
+  },
+  {
+   "id": "5ebbe0b1-ec6c-51f1-a243-bb6525a806b8",
+   "project": "tallowmere/rates-service",
+   "started": "2026-05-06T12:30:00Z",
+   "ended": "2026-05-06T15:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "same customer is back about canada. quote from last wednesday is still ~4% high and thats a midweek quote so your sunday pull cant matter"
+    },
+    {
+     "role": "assistant",
+     "text": "Agreed, a Wednesday quote used that morning's rate. Let me take one quote apart line by line instead of looking at the rate alone."
+    },
+    {
+     "role": "tool",
+     "text": "quote Q-90417  2026-04-29  customer currency CAD  fx 1.3655\n line          base    base_ccy   quoted_cad   expected_cad\n linehaul      2,140   USD         2,922.17      2,922.17\n border fee      185   CAD           252.62        185.00\n chassis         240   CAD           327.72        240.00\n total                             3,502.51      3,347.17      +4.6%"
+    },
+    {
+     "role": "assistant",
+     "text": "The linehaul is right. The border fee and chassis are off by exactly 1.3655. Those accessorials have been stored in CAD since the tariff table was localised in January, and `to_quote_currency()` multiplies every line by the rate without looking at the currency it's already in. So they get converted twice."
+    },
+    {
+     "role": "user",
+     "text": "hm so what did we \"fix\" in april"
+    },
+    {
+     "role": "assistant",
+     "text": "Something real that wasn't this. I went back to the three quotes from 20 April: swapping Friday's rate for Monday's moves them by 0.16%. The customer was complaining about 3 to 4%. I should have done that sum before closing the ticket."
+    },
+    {
+     "role": "tool",
+     "text": "tests/quotes/test_currency.py  9 passed\nbacktest, CAD quotes since 2026-01-12: 1,304 quotes, 1,117 with at least one accessorial, median overcharge 3.9%"
+    },
+    {
+     "role": "assistant",
+     "text": "Please ignore the stale-rate explanation we gave the customer on 21 April. The overcharge on Canada lanes comes from accessorial fees that are already in CAD being multiplied by the exchange rate a second time in `to_quote_currency()`. It now takes the base currency of each line and skips the conversion if it matches. 1,117 quotes since 12 January are affected, with a median of 3.9% too much; the export for pricing is attached to RATE-601. Fix is live since 14:50."
+    }
+   ]
+  },
+  {
+   "id": "8f1fbbf6-dcb1-5cd0-a376-5a7858baaa6b",
+   "project": "tallowmere/manifest-loader",
+   "started": "2026-05-12T12:20:00Z",
+   "ended": "2026-05-12T14:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "corvane manifests missing again. nothing since saturday, nightly says success every time. i thought we fixed this in march?"
+    },
+    {
+     "role": "assistant",
+     "text": "March's guard fails the job when a file has lines and none of them load. If there's no file at all it has nothing to complain about. Checking whether anything was fetched."
+    },
+    {
+     "role": "tool",
+     "text": "run 2026-05-10  partner=corvane  file=(none)  lines=0  loaded=0  exit 0\nrun 2026-05-11  partner=corvane  file=(none)  lines=0  loaded=0  exit 0\nrun 2026-05-12  partner=corvane  file=(none)  lines=0  loaded=0  exit 0\n\n2026-05-12 04:00:03 WARN  fetch  drop.corvane.example: Host key verification failed.\n2026-05-12 04:00:03 INFO  fetch  0 new files for corvane"
+    },
+    {
+     "role": "assistant",
+     "text": "Different cause this time. The download never happens. The key that their SFTP server presents isn't the one we have pinned, so the client refuses to connect, `fetch_partner_files` logs a WARN and carries on as if the folder were empty. Before I trust the new key somebody should confirm it with them through another channel."
+    },
+    {
+     "role": "user",
+     "text": "called them. they moved to a new box over the weekend. fingerprint he read out ends in 7Qe4"
+    },
+    {
+     "role": "tool",
+     "text": "$ ssh-keyscan -t ed25519 drop.corvane.example | ssh-keygen -lf -\n256 SHA256:pJ0v...7Qe4 drop.corvane.example (ED25519)\n$ manifest-loader backfill --partner corvane --from 2026-05-10 --to 2026-05-12\nCVN_20260510.txt 1702 loaded / CVN_20260511.txt 1688 loaded / CVN_20260512.txt 1815 loaded"
+    },
+    {
+     "role": "assistant",
+     "text": "The fingerprint matches what they read to you, so I pinned the new key and backfilled the three missed days, 5,205 rows.\n\nWhat happened: Corvane replaced their SFTP server over the weekend, its host key changed, and we treated a refused connection as \"no files today\". The file format is unchanged and March's fix is working as designed. PR 431 makes any connection or auth failure in the fetch step fail the run for that partner, and a partner that normally sends daily now raises an alert after 26 hours without a file."
+    }
+   ]
+  },
+  {
+   "id": "3e5d2575-6a4d-514b-8945-df96a5e818f1",
+   "project": "emberlodge/panel",
+   "started": "2026-05-14T12:00:00Z",
+   "ended": "2026-05-14T17:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "PNL-918: customers want their server to restart by itself every night. right now ppl set an alarm lol. build it pls"
+    },
+    {
+     "role": "assistant",
+     "text": "Before I start: do you want a plain \"every day at 04:00\" picker or real cron syntax? And whose clock counts?"
+    },
+    {
+     "role": "user",
+     "text": "picker for normal people, cron for nerds, same thing underneath. customers clock obviously"
+    },
+    {
+     "role": "assistant",
+     "text": "Then we store a cron expression and a timezone name per schedule, and the picker just writes the expression. Smallest interval one hour, otherwise somebody will restart every minute. A restart with players online gets warnings in the game chat at 5 minutes, 1 minute and 10 seconds."
+    },
+    {
+     "role": "tool",
+     "text": "create table restart_schedules (\n  id bigserial primary key, server_id bigint not null, cron text not null, tz text not null,\n  warn boolean default true, skip_if_players boolean default false, next_run_at timestamptz);\n\nload test: 3,100 schedules all at 04:00 Europe\n  no jitter      p95 start delay 212s, 14 hosts above 90% disk io\n  jitter +-90s   p95 start delay  31s,  0 hosts above 90% disk io"
+    },
+    {
+     "role": "assistant",
+     "text": "Nearly everybody picks 04:00, so without spreading them out the hosts choke. With up to 90 seconds of random offset it's fine, and the panel says \"around 04:00\"."
+    },
+    {
+     "role": "user",
+     "text": "what happens if it's asleep at that time"
+    },
+    {
+     "role": "assistant",
+     "text": "Then we skip it, since it starts fresh on wake anyway, and the history shows \"skipped, server was asleep\".\n\nPNL-918 is merged and on for everybody. Under Settings > Schedule there's a daily or weekly picker and a cron field for advanced users, in the customer's own timezone, at least one hour apart, up to 5 schedules per server. Players get chat warnings, and there's a checkbox to skip the restart while somebody is online. On clock change nights a time that doesn't exist runs at the next valid minute. Not included: running a console command on a schedule, which three people in the beta asked for."
+    }
+   ]
+  },
+  {
+   "id": "34fd01a4-df43-50b9-9250-1d22af83a7de",
+   "project": "quillbay/reminders",
+   "started": "2026-05-19T12:10:00Z",
+   "ended": "2026-05-19T14:33:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "some patients get the appointment confirmation email 3-5 times. texts are fine. isnt this the queue timeout thing we fixed in feb?"
+    },
+    {
+     "role": "assistant",
+     "text": "February's fix covers batches and the text table, and confirmations are sent one by one, so I doubt it. Seeing who's affected before guessing."
+    },
+    {
+     "role": "tool",
+     "text": "select split_part(email,'@',2) dom, count(*) from email_sent\nwhere template='confirmation' and attempt > 1 and sent_at > now()-interval '7 days' group by 1 order by 2 desc;\n\n quenloch.example   388\n quenloch-staff.example  61\n (everything else)      3"
+    },
+    {
+     "role": "assistant",
+     "text": "Nearly all of them are at one mail host. So it depends on how that host answers. Looking at the delivery events the mail provider posts back to us for one of these."
+    },
+    {
+     "role": "tool",
+     "text": "14:02:10 event=deferred   reason=\"451 greylisted, try again later\"\n14:02:10 app: requeue confirmation 88120-c (attempt 2)\n14:07:31 event=deferred   reason=\"451 greylisted, try again later\"\n14:07:31 app: requeue confirmation 88120-c (attempt 3)\n14:17:55 event=delivered\n14:18:02 event=delivered\n14:18:40 event=delivered"
+    },
+    {
+     "role": "assistant",
+     "text": "That host turns away the first attempt from an unknown sender and accepts it later. The provider keeps retrying a deferred mail by itself. Our webhook handler treats \"deferred\" as a failure and queues a fresh copy as well, so when the host finally opens the door all the copies go through."
+    },
+    {
+     "role": "user",
+     "text": "ok so just dont requeue on deferred"
+    },
+    {
+     "role": "tool",
+     "text": "handlers/mail_events.py: requeue only on event in (\"dropped\",)\ntests 14 passed, deployed 13:58"
+    },
+    {
+     "role": "assistant",
+     "text": "Done. The repeated confirmation emails came from our webhook handler putting a new copy in the queue on every `deferred` event, while the provider was already retrying the original. It only showed at hosts that greylist, which is why 449 of 452 cases are at Quenloch. Now we only send again when the provider says it has given up (`dropped`). It has nothing to do with the text message batches from February."
+    }
+   ]
+  },
+  {
+   "id": "aac254b0-d4b3-57ba-8f53-cb33278fae54",
+   "project": "emberlodge/edge-proxy",
+   "started": "2026-05-20T18:00:00Z",
+   "ended": "2026-05-20T20:14:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "players get kicked about once an hour, on lots of servers at the same moment. \"connection lost\". they can rejoin right away. EDG-77"
+    },
+    {
+     "role": "assistant",
+     "text": "Many servers at the same moment means something shared, so the proxy hosts and not the games. Looking at the network state on one of them."
+    },
+    {
+     "role": "tool",
+     "text": "edge-fra2-01\n  net.netfilter.nf_conntrack_max = 262144\n  net.netfilter.nf_conntrack_udp_timeout_stream = 120\n  net.netfilter.nf_conntrack_udp_timeout = 30\n  dmesg | grep conntrack | tail -1\n  [May 11 03:12] nf_conntrack: table full, dropping packet"
+    },
+    {
+     "role": "assistant",
+     "text": "There was a \"table full\" message on 11 May, and the UDP timeouts are the distribution's defaults. Games that go quiet for a moment can lose their mapping, and when the table fills up everybody on that host suffers at once."
+    },
+    {
+     "role": "user",
+     "text": "how sure are you? the kicks are today not on the 11th"
+    },
+    {
+     "role": "assistant",
+     "text": "Not fully. It's the only sign of trouble I can find on the hosts, and raising the limits is safe either way."
+    },
+    {
+     "role": "tool",
+     "text": "sysctl -w net.netfilter.nf_conntrack_max=1048576\nsysctl -w net.netfilter.nf_conntrack_udp_timeout_stream=600\napplied to 8 edge hosts, persisted in ansible"
+    },
+    {
+     "role": "assistant",
+     "text": "What I believe is going on in EDG-77: the connection tracking table on the edge hosts is too small and forgets UDP sessions too early, so active players lose their mapping and get dropped. The table is now four times as big and streams are kept for 10 minutes. No kick in the 40 minutes since, which is shorter than the usual gap between two of them, so please watch it this evening before closing the ticket."
+    }
+   ]
+  },
+  {
+   "id": "ce69e972-de0a-5ae9-87ec-1c279bf91572",
+   "project": "tallowmere/platform-chores",
+   "started": "2026-05-22T15:00:00Z",
+   "ended": "2026-05-22T17:12:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "friday cleanup, long list, none of it urgent:\n- branches older than 90 days\n- pool size numbers in dispatch and rates config dont match the wiki\n- TODOs in manifest-loader\n- SCAN_RETENTION_DAYS is 45, does anyone know why\n- driver-app readme on push setup is ancient\n- dependency bump pile"
+    },
+    {
+     "role": "assistant",
+     "text": "Going top to bottom. I'll only change things that are clearly dead and list the rest."
+    },
+    {
+     "role": "tool",
+     "text": "dispatch-api      14 stale branches, 11 merged\nrates-service      6 stale branches, 6 merged\nmanifest-loader    3 TODO: \"detect separator\" (done in 402), \"per-partner timezone\", \"retry fetch\"\ndependency PRs    23 open: 17 patch, 5 minor, 1 major (sqlalchemy)"
+    },
+    {
+     "role": "assistant",
+     "text": "Deleted the 17 merged branches and closed the finished TODO. The wiki said pool size 10 for dispatch, config says 20 plus 10 overflow; I corrected the wiki, not the config."
+    },
+    {
+     "role": "user",
+     "text": "and the 45 thing? i want to drop it to 14, raw scans are the biggest table we have"
+    },
+    {
+     "role": "tool",
+     "text": "$ git log -S SCAN_RETENTION_DAYS --oneline -- yard-etl/settings.py\n9c1e07b retention: 90 -> 45 per claims team (YRD-118)\n$ grep -rn \"raw_gate_events\" claims/\nclaims/evidence.sql:12: from raw_gate_events where ts >= delivered_at - interval '40 days'"
+    },
+    {
+     "role": "assistant",
+     "text": "Don't drop it to 14. Carriers can dispute detention charges for up to 40 days and the claims evidence query reads the raw scans for that window; 45 is that plus a small margin (YRD-118). I put the reason in a comment above the setting. If the table size hurts, partitioning by week would help more.\n\nWhere the list stands: branches cleaned, wiki corrected, one TODO closed and two turned into tickets, retention left at 45 with the reason written down, push readme rewritten to match the current register flow, 17 patch bumps merged in one go with tests green. Left open on purpose: 5 minor bumps and the major sqlalchemy one, which touches session handling in both APIs and wants its own afternoon."
+    }
+   ]
+  },
+  {
+   "id": "cc1d4371-8e0e-5e9d-a9cc-4b7a07fd60cb",
+   "project": "quillbay/claims-export",
+   "started": "2026-05-27T07:10:00Z",
+   "ended": "2026-05-27T09:26:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "PROD claims export failed two nights in a row. permission denied for schema claims_archive. we had exactly this on staging in march, did somebody run that refresh against prod???"
+    },
+    {
+     "role": "assistant",
+     "text": "Let me rule that out first, then see what touched the schema."
+    },
+    {
+     "role": "tool",
+     "text": "prod claims-export\n2026-05-24  ok   3,902 claims\n2026-05-25  psycopg.errors.InsufficientPrivilege: permission denied for schema claims_archive\n2026-05-26  same\n\nprod=> \\dn+ claims_archive\n      Name      |  Owner   | Access privileges\n claims_archive | migrator |\n\nschema_migrations: 0187_partition_claims_archive   applied 2026-05-25 16:02"
+    },
+    {
+     "role": "assistant",
+     "text": "No restore happened on production. On Monday afternoon migration 0187 went out, and it doesn't alter the old schema: it creates a new one, moves the data over as partitions, drops the old one and renames. The new schema belongs to `migrator` and starts with no grants for anybody."
+    },
+    {
+     "role": "user",
+     "text": "but we have default privileges set up so new tables are readable automatically. thats the whole point of them"
+    },
+    {
+     "role": "tool",
+     "text": "prod=> \\ddp\n   Owner   | Schema |   Type   |        Access privileges\n app_owner |        | table    | claims_export=ar/app_owner\n app_owner |        | schema   | claims_export=U/app_owner"
+    },
+    {
+     "role": "assistant",
+     "text": "They only apply to things created by `app_owner`. Since April migrations run as `migrator`, so that safety net hasn't covered anything new for a month."
+    },
+    {
+     "role": "tool",
+     "text": "GRANT USAGE ON SCHEMA claims_archive TO claims_export;  GRANT SELECT, INSERT ON ALL TABLES ...\nALTER DEFAULT PRIVILEGES FOR ROLE migrator GRANT ...\nrerun 2026-05-25: 3,871 claims   rerun 2026-05-26: 4,016 claims"
+    },
+    {
+     "role": "assistant",
+     "text": "Production is caught up, both missed nights have been re-run and the files are with the payers inside the filing window.\n\nThis one was migration 0187 recreating `claims_archive` under a different owner, which threw away the export role's grants, combined with default privileges that were defined only for the previous owner. They now exist for `migrator` as well. Staging in March had the same message for another reason. I added a check to the migration pipeline that logs in as the export role and reads one row from each schema after every migration."
+    }
+   ]
+  },
+  {
+   "id": "55a0f544-b488-5e26-b04a-9571492615cd",
+   "project": "tallowmere/driver-app",
+   "started": "2026-06-03T08:50:00Z",
+   "ended": "2026-06-03T10:27:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "iphone drivers get no new load notification at all since yesterdays app release. android is fine. is it the dead token thing from march again?"
+    },
+    {
+     "role": "assistant",
+     "text": "In March it was individual android drivers who had reinstalled. A whole platform going quiet on release day sounds like configuration. Checking what the push service answers for iOS."
+    },
+    {
+     "role": "tool",
+     "text": "push_sends, platform=ios\n2026-06-01   delivered 4,118   failed     9\n2026-06-02   delivered 1,960   failed 2,377   DeviceTokenNotForTopic\n2026-06-03   delivered    71   failed 1,842   DeviceTokenNotForTopic\n\n$ git diff 5.7.2 5.8.0 -- ios/Config/Release.xcconfig\n-PRODUCT_BUNDLE_IDENTIFIER = com.tallowmere.driverapp\n+PRODUCT_BUNDLE_IDENTIFIER = com.tallowmere.driver"
+    },
+    {
+     "role": "assistant",
+     "text": "The tokens are good, the address on the envelope isn't. Release 5.8.0 renamed the bundle identifier, and the server still sends with the old one as its topic. Every phone that updates starts to be rejected; the 71 that still work are people on 5.7."
+    },
+    {
+     "role": "user",
+     "text": "who renamed it.. nvm. can we fix without another app release, review takes days"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, the topic is a server setting, `PUSH_IOS_TOPIC`. But phones on 5.7 still need the old one, so a plain swap would break those instead. The register call already sends the app version, so I can choose the topic per token."
+    },
+    {
+     "role": "tool",
+     "text": "deploy push-sender 2026.22.1\nios last 15 min: delivered 388   failed 0"
+    },
+    {
+     "role": "assistant",
+     "text": "Solved on the server, no app release needed. iOS notifications stopped because 5.8.0 changed the bundle id to com.tallowmere.driver while push-sender kept using the old topic, so the push service refused every updated phone with DeviceTokenNotForTopic. The sender now picks the topic from the app version stored with each token. Loads assigned between the release and 10:10 today never produced an alert on updated iPhones, about 4,200 sends; I didn't replay those since the loads have moved on."
+    }
+   ]
+  },
+  {
+   "id": "ae599842-d2cf-5177-808c-347ce0a763c5",
+   "project": "emberlodge/orchestrator",
+   "started": "2026-06-05T13:00:00Z",
+   "ended": "2026-06-05T15:34:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "gru1: new servers stay on \"setting up\" forever. its like fra2 in feb, can you prune the images there too"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll check the disks before pruning anything, because gru1 has always had the normal cleanup thresholds."
+    },
+    {
+     "role": "tool",
+     "text": "gru1 image disks: 41%..58%, no pull errors\nregion=gru1  state=PROVISIONING  age>10m : 33\nscheduler: server 58810 placed=gru1-n04 step=allocate_port result=PORT_ALLOC_NONE retry=212"
+    },
+    {
+     "role": "assistant",
+     "text": "Not the disks. The image is there and the host has been picked, but the server can't get a public port. Counting what's in use."
+    },
+    {
+     "role": "tool",
+     "text": "gru1 port range 27000-27999\n  allocated          1000 / 1000\n  held by a live server     389\n  held by a deleted server  611"
+    },
+    {
+     "role": "assistant",
+     "text": "611 of the 1,000 ports belong to servers that don't exist any more. Reading the delete path."
+    },
+    {
+     "role": "tool",
+     "text": "func (o *Orch) Delete(s Server) error {\n    if s.State == Running { o.stop(s) }   // stop() releases the port\n    return o.store.Remove(s.ID)\n}"
+    },
+    {
+     "role": "assistant",
+     "text": "The port only comes back when we stop a running server. If a customer stops the server first and deletes it later, which is what most people do, the port is never released. The other regions have the same leak but ten times the range."
+    },
+    {
+     "role": "user",
+     "text": "ok clean up and fix"
+    },
+    {
+     "role": "assistant",
+     "text": "gru1 is creating servers again: I released the 611 orphaned ports and all 33 waiting servers went online within two minutes. So this was the public port range running dry, because deleting an already stopped server never gave its port back, and had nothing to do with February's full image disks. `Delete` now releases the port in every state (PR 402), a nightly job reports orphans, and there's an alert when a region goes over 80% of its range. I also released 2,940 orphans in the other regions."
+    }
+   ]
+  },
+  {
+   "id": "5c6a559e-03fe-5138-8468-697077b27d6b",
+   "project": "quillbay/booking-core",
+   "started": "2026-06-09T13:25:00Z",
+   "ended": "2026-06-09T15:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "409 slot_conflict is back, BK-802. only physio providers this time as far as i can tell. is the hold sweeper off again?"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking the sweeper first since it's quick, then one refused physio slot."
+    },
+    {
+     "role": "tool",
+     "text": "hold-sweeper  */5 * * * *  SUSPEND=False  LAST SCHEDULE 2m\nexpired holds in table: 0\n\nrefused: provider 552 (physio), 2026-06-10 09:30-10:00\nconflict with: appointment 1190344, 09:00-09:30, effective_end 09:40"
+    },
+    {
+     "role": "assistant",
+     "text": "The sweeper is healthy and there are no old holds. The refused slot collides with the visit right before it: that one ends at 09:30 but counts as busy until 09:40."
+    },
+    {
+     "role": "user",
+     "text": "ah the physio leads asked for 10 min to clean the room between patients. someone set that last week"
+    },
+    {
+     "role": "tool",
+     "text": "template \"physio-30\"   updated 2026-06-04 by clinic admin\n  duration_min   30\n  buffer_after   0 -> 10\n  grid_step      30\navailability(): slots generated every grid_step, buffer not considered\nfind_conflicts(): uses effective_end = end + buffer_after"
+    },
+    {
+     "role": "assistant",
+     "text": "So the two halves disagree. The screen still offers a slot every 30 minutes, the booking check wants 40 between starts, and therefore every slot straight after a booked one looks free and gets refused."
+    },
+    {
+     "role": "user",
+     "text": "they do want the 10 min. so show fewer slots"
+    },
+    {
+     "role": "assistant",
+     "text": "Agreed, availability has to change and not the check. PR 571: `availability()` now steps by duration plus buffer and also hides a start that would run into the buffer of an existing visit. For physio-30 a morning goes from 8 offered slots to 6.\n\nTo close BK-802: the conflicts on physio came from the 10 minute cleaning gap added to the template on 4 June. The rule was enforced on booking but not reflected in what was displayed. Deployed at 15:20 and the refusals stopped. No other template has a gap set today, so other specialties weren't affected. Physio leads should know that they lose about a quarter of their capacity to that gap."
+    }
+   ]
+  },
+  {
+   "id": "53e42f49-5969-52ed-aeac-85cdc062aac3",
+   "project": "emberlodge/edge-proxy",
+   "started": "2026-06-10T09:00:00Z",
+   "ended": "2026-06-10T11:31:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "EDG-77 again. hourly kicks never stopped, i've been collecting times: 14:17, 15:17, 18:17, 20:17. three weeks of angry tickets"
+    },
+    {
+     "role": "assistant",
+     "text": "Always 17 minutes past. Network tables don't keep to the clock, schedulers do. Looking for anything on the edge hosts that runs at minute 17."
+    },
+    {
+     "role": "tool",
+     "text": "$ grep -rn '^17 ' /etc/cron.d/\n/etc/cron.d/cert-renew:17 * * * * root /opt/edge/renew-certs.sh\n\n$ cat /opt/edge/renew-certs.sh\ncerttool renew --all --quiet\nsystemctl restart edge-proxy\n\njournalctl -u edge-proxy | grep Started | tail -3\n Jun 10 06:17:09  Started edge-proxy\n Jun 10 07:17:08  Started edge-proxy\n Jun 10 08:17:09  Started edge-proxy"
+    },
+    {
+     "role": "assistant",
+     "text": "The certificate script restarts the whole proxy every hour, whether a certificate was renewed or not. A restart drops every open session on that host."
+    },
+    {
+     "role": "user",
+     "text": "and the conntrack stuff from may?"
+    },
+    {
+     "role": "tool",
+     "text": "conntrack usage on edge hosts, last 30 days: peak 31% of the OLD limit\nrenew-certs.sh first deployed: 2026-05-12"
+    },
+    {
+     "role": "assistant",
+     "text": "A coincidence, I'm afraid. The table never got past 31% even of the old limit in the past month, and that one message from 11 May was a scan. The script arrived on 12 May, which is when the complaints begin.\n\nHourly disconnects are explained and gone: `renew-certs.sh` ran `systemctl restart edge-proxy` at 17 minutes past every hour. It now reloads instead, and only when a certificate has actually changed; a reload keeps existing sessions. 10:17 and 11:17 today passed without a single drop. I left the bigger conntrack limits in place because they cost nothing, but they weren't the cure."
+    }
+   ]
+  },
+  {
+   "id": "bce3b0d9-a3cb-517f-88e9-5cbcdbaf5aae",
+   "project": "quillbay/docs",
+   "started": "2026-06-12T12:00:00Z",
+   "ended": "2026-06-12T14:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "wren starts monday on the platform team. help me write a \"how things work here\" page. short. cover booking, reminders, claims export, portal, and stuff that bites people"
+    },
+    {
+     "role": "assistant",
+     "text": "I'll draft it from the repos and the closed tickets and keep each part to a few lines. Collecting the facts first."
+    },
+    {
+     "role": "tool",
+     "text": "booking-core      holds 10 min, sweeper every 5 min; waitlist_autofill per clinic; zones come from the postal address\nreminders         sms in batches of 100; confirmations by email, one by one\nclaims-export     runs 02:30 UTC, files must reach payers by 11:00 UTC\npatient-portal    sessions 30 min idle, bcrypt cost 12\non-call           weekly, handover Tuesday 10:00, swaps in the rota sheet"
+    },
+    {
+     "role": "assistant",
+     "text": "Draft is in `docs/start-here.md`. For \"stuff that bites\" I have: anything around clock changes, suspended cronjobs after cluster work, grants after a migration, and copying production data to a laptop, which isn't allowed at all."
+    },
+    {
+     "role": "user",
+     "text": "add something on test data and who to ask for what. and dont scare the kid"
+    },
+    {
+     "role": "assistant",
+     "text": "Toned down. The list is now called \"things we've already tripped over so you don't have to\". For test data there's `make seed`, which creates 3 clinics, 40 providers and 5,000 made-up patients."
+    },
+    {
+     "role": "tool",
+     "text": "docs/start-here.md   612 words\nmarkdown lint: 0 problems, 11 links checked, all resolve"
+    },
+    {
+     "role": "assistant",
+     "text": "The page is ready for Wren: 612 words, five sections (booking, reminders, claims export, portal, on-call), plus a table with who to ask. Each part links to the runbook instead of repeating it, so there's less to keep up to date. Two gaps I couldn't fill from the repos: who approves access to the payer portals, and whether new people join the on-call rotation after four weeks or six. I marked both with a TODO for you."
+    }
+   ]
+  },
+  {
+   "id": "fadd291a-7721-5456-895b-4a5dbf25aea2",
+   "project": "tallowmere/yard-etl",
+   "started": "2026-06-17T01:30:00Z",
+   "ended": "2026-06-17T03:44:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "slot_rollup 这个 DAG 最近每天都晚三个小时左右才跑完，早上七点的 yard 报表都是空的。SQL 没人改过，帮我看下"
+    },
+    {
+     "role": "assistant",
+     "text": "先看是任务本身变慢了，还是一直在排队。我把最近一次 run 的 queued 时间和 running 时间拆开。"
+    },
+    {
+     "role": "tool",
+     "text": "dag=slot_rollup  run=2026-06-16\ntask              queued     running\nwait_gate_events  00:00:04   02:51:10\nbuild_slots       02:47:33   00:06:02\npublish           00:21:45   00:00:51\n\npool default_pool: slots=16  occupied=16  (sensors: 13, real work: 3)"
+    },
+    {
+     "role": "assistant",
+     "text": "SQL 没问题，build_slots 只跑了 6 分钟，和上个月一样，时间都花在排队上。default_pool 一共 16 个 slot，其中 13 个被 ExternalTaskSensor 占着，它们只是在等上游，什么都没算。"
+    },
+    {
+     "role": "user",
+     "text": "为什么以前没事？上周只是加了几个新 yard 而已"
+    },
+    {
+     "role": "assistant",
+     "text": "就是因为加了 yard。每个 yard 会生成一个 sensor，之前是 7 个，上周变成 13 个。sensor 用的是 mode=\"poke\"，等待期间一直占着 worker slot，剩下 3 个 slot 要给所有 DAG 用，所以大家都在排队。"
+    },
+    {
+     "role": "tool",
+     "text": "- ExternalTaskSensor(task_id=f\"wait_{yard}\", mode=\"poke\", poke_interval=30)\n+ ExternalTaskSensor(task_id=f\"wait_{yard}\", mode=\"reschedule\", poke_interval=120, pool=\"sensors\")\n\nbackfill run 2026-06-16: finished in 00:11:48"
+    },
+    {
+     "role": "assistant",
+     "text": "结论：不是 query 慢，是 sensor 把 worker slot 占满了。新增 6 个 yard 之后，poke 模式的 sensor 常驻 13 个 slot，build_slots 平均要排两个多小时。改动有两处：sensor 换成 mode=\"reschedule\"，等待时会释放 slot，每两分钟才检查一次上游；另外单独建了一个叫 sensors 的 pool，以后再加 yard 也不会挤到正常任务。昨天的 run 重跑只用了 12 分钟，明早七点的报表应该能准时出。建议再加一个 SLA 告警，六点半还没 publish 就通知值班的人，这个我没有动，等你决定。顺便提一句，gate_events 上游自己也要到凌晨四点左右才写完，所以 slot_rollup 最早只能四点十五分开始算，想再往前提就得从上游改起。"
+    }
+   ]
+  },
+  {
+   "id": "1111d74f-0e18-5a77-8513-0a57c61060a6",
+   "project": "emberlodge/mods-api",
+   "started": "2026-06-22T15:00:00Z",
+   "ended": "2026-06-22T17:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "413 when uploading modpacks, anything over ~6 MB. did somebody break the proxy template again?"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking which hop answers, same as in April."
+    },
+    {
+     "role": "tool",
+     "text": "HTTP/2 413\nserver: mods-api\ncontent-type: application/json\n{\"type\":\"entity.too.large\",\"limit\":8388608,\"length\":11240332}\n\nedge-proxy rendered config: client_max_body_size 2g"
+    },
+    {
+     "role": "assistant",
+     "text": "The proxy is fine and lets it through. This 413 comes from mods-api itself, whose body parser stops at 8 MB."
+    },
+    {
+     "role": "user",
+     "text": "but the zip is 8.1 MB in the ticket and other people say 6 already fails"
+    },
+    {
+     "role": "tool",
+     "text": "// panel/src/mods/upload.ts\nconst body = JSON.stringify({ name, version, data: toBase64(await file.arrayBuffer()) });\n\n// mods-api/src/app.ts\napp.use(json({ limit: \"8mb\" }));"
+    },
+    {
+     "role": "assistant",
+     "text": "Because the panel wraps the zip in JSON as base64, which makes it a third bigger. So an 8 MB limit on the body is about a 6 MB limit on the file. Modpacks used to be small; the new pack format includes textures."
+    },
+    {
+     "role": "user",
+     "text": "do it properly then, not just a bigger number"
+    },
+    {
+     "role": "tool",
+     "text": "PUT /packs/{id}/file   streamed to object storage, sha256 checked, max 512 MB\nupload pack 96 MB: 201, rss +11 MB"
+    },
+    {
+     "role": "assistant",
+     "text": "Modpacks up to 512 MB upload fine now. The refusals came from the JSON body limit in mods-api, reached early because the panel sent the archive as base64 inside JSON. The panel now makes two calls, one for the name and version and one that streams the raw file to storage, so the service never holds a whole pack in memory. The old way still works up to 8 MB for the command line client until version 3 is out. PR 77 in mods-api and PR 960 in panel, both live since 16:50."
+    }
+   ]
+  },
+  {
+   "id": "a727051c-ba7d-5c43-a6eb-aa825bfb8634",
+   "project": "quillbay/claims-export",
+   "started": "2026-06-24T02:00:00Z",
+   "ended": "2026-06-24T04:18:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "Merrowin Health Plan 昨天拒收了 63 个 claim，理由写的是 invalid member name。我看了下 837 文件，病人姓名里带 ñ、é 的都变成 Ã± 这种乱码了。CLM-412 上线之后才开始的"
+    },
+    {
+     "role": "assistant",
+     "text": "Ã± 是典型的 UTF-8 字节被当成 Latin-1 来读。先确认文件本身是什么编码，再看 CLM-412 改了什么。"
+    },
+    {
+     "role": "tool",
+     "text": "$ grep -a -m1 'NM1\\*IL' MRW_20260623.837 | xxd | head -2\n00000000: 4e4d 312a 494c 2a31 2a4d 55c3 914f 5a2a  NM1*IL*1*MU..OZ*\n$ git show CLM-412 -- export/writer.py\n-    with open(path, \"w\", encoding=\"latin-1\", errors=\"replace\") as f:\n+    with path.open(\"w\") as f:"
+    },
+    {
+     "role": "assistant",
+     "text": "找到了。CLM-412 重构 writer 的时候去掉了 encoding 参数，于是默认写成 UTF-8。Merrowin 的网关按 ISO-8859-1 读文件，一个 ñ 占两个字节，读出来就是两个字符，和会员名单对不上，所以拒收。"
+    },
+    {
+     "role": "user",
+     "text": "那别的 payer 为什么没事？"
+    },
+    {
+     "role": "tool",
+     "text": "payer config: charset\n  merrowin   iso-8859-1\n  others(7)  ascii  (writer 里先 transliterate: ñ -> n, é -> e)\naffected claims since 2026-06-18: 63, all merrowin"
+    },
+    {
+     "role": "assistant",
+     "text": "其他 7 家 payer 要求纯 ASCII，写文件之前已经做了 transliterate，所以编码是什么都无所谓。只有 Merrowin 接受带重音的字母，也就只有它会受影响。"
+    },
+    {
+     "role": "tool",
+     "text": "export/writer.py: path.open(\"w\", encoding=payer.charset, errors=\"strict\")\ntests/test_writer.py  18 passed\nresubmitted 63 claims -> 63 accepted (997 ack 03:55Z)"
+    },
+    {
+     "role": "assistant",
+     "text": "已经修好，63 个 claim 重新提交之后全部被接收。原因是 CLM-412 重构时丢了 encoding 参数，837 文件从 Latin-1 变成了 UTF-8，而 Merrowin 只认 ISO-8859-1。现在编码从 payer config 里读，遇到写不出来的字符会直接报错，不会再悄悄替换成问号。另外加了一个 round-trip 测试，用 Muñoz 和 Bézier 两个名字写出去再读回来比较。这 63 个都还在 timely filing 期限内，不需要另外写申诉。"
+    }
+   ]
+  },
+  {
+   "id": "6c8f6872-12ff-50e1-8f16-caa876f7197a",
+   "project": "emberlodge/orchestrator",
+   "started": "2026-07-01T08:00:00Z",
+   "ended": "2026-07-01T14:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "need to roll the new kernel to all 38 hosts without throwing people out mid game. last year we just rebooted at 5am and got roasted. write a script"
+    },
+    {
+     "role": "assistant",
+     "text": "The idea: take a host out of placement, wait until its servers are empty or asleep, move those elsewhere, reboot, put it back. The open question is how long we wait for the last few players."
+    },
+    {
+     "role": "user",
+     "text": "3h max. then warn them and move anyway"
+    },
+    {
+     "role": "tool",
+     "text": "drain_quiet.sh <host> [--max-wait 3h] [--dry-run]\n  1 cordon host\n  2 every 60s: move servers with 0 players or asleep\n  3 at max-wait: chat warning 10 min and 2 min, then move the rest\n  4 reboot, wait for ready, run smoke check, uncordon\n\ndry run on fra2-n01: 41 servers, 29 movable now, 12 with players"
+    },
+    {
+     "role": "assistant",
+     "text": "Trying it for real on one host with few players, then on two at a time per region, so there's always room for the servers that move."
+    },
+    {
+     "role": "tool",
+     "text": "waw1-n06   drained in 1h 12m   forced moves 0   kernel 6.12.31\nfra2-n01   drained in 2h 48m   forced moves 0\nfra2-n02   drained in 3h 00m   forced moves 3 (7 players warned)"
+    },
+    {
+     "role": "user",
+     "text": "nice. do we have to babysit it"
+    },
+    {
+     "role": "assistant",
+     "text": "No. It stops at the first failed smoke check and leaves that host cordoned, and it posts to the ops channel when it starts, when it has to force a move and when it finishes.\n\n`ops/drain_quiet.sh` is ready and three hosts are on the new kernel. For the other 35, run `drain_all.sh --per-region 2`, which takes roughly two and a half days if started in the morning. Don't start it in gru1 on a weekend: there are only five hosts there and the evening peak needs four. A move keeps the world and the address, players see about 40 seconds of \"reconnecting\"."
+    }
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "q01",
+   "text": "anyone know what took out load assignment on wednesday afternoon? nobody on the desk could pair a driver with freight for about 90 minutes",
+   "asked_at": "2026-02-13T08:30:00Z",
+   "gold": [
+    "8294962e-dc0d-5e8d-b15e-42068307cc8e"
+   ],
+   "kind": "symptom",
+   "why": "Wednesday 11 February on the assignment screen is the dispatch-api session; no similar session existed yet."
+  },
+  {
+   "id": "q02",
+   "text": "putting new servers on a host paused for a minute or so a couple of times a day last week. do we know why?",
+   "asked_at": "2026-02-17T09:25:00Z",
+   "gold": [
+    "45823955-3ee9-5ff9-8c72-3c96dd6cac4b"
+   ],
+   "kind": "symptom",
+   "why": "The session explains the short pauses by the scheduler pod being killed about every nine hours."
+  },
+  {
+   "id": "q03",
+   "text": "front desks drowned in calls on wednesday because patients' phones buzzed over and over with one and the same reminder. do we have a root cause?",
+   "asked_at": "2026-02-23T14:05:00Z",
+   "gold": [
+    "001103b5-e249-5522-a8db-4ea40e662df8"
+   ],
+   "kind": "symptom",
+   "why": "Wednesday 18 February is the text batch session, and the email session didn't exist yet."
+  },
+  {
+   "id": "q04",
+   "text": "new game servers took forever to come online for some people last friday evening. what was wrong with those machines?",
+   "asked_at": "2026-02-25T10:15:00Z",
+   "gold": [
+    "af64a8f8-b8c3-5bd0-ada5-c12413b8fe2b"
+   ],
+   "kind": "symptom",
+   "why": "Friday 20 February is the session with the three full hosts, and the June session didn't exist yet."
+  },
+  {
+   "id": "q05",
+   "text": "half-finished online bookings kept times blocked for days last week. did we sort that out?",
+   "asked_at": "2026-03-02T09:50:00Z",
+   "gold": [
+    "55547dec-c73b-5d60-8324-896b516a42a1"
+   ],
+   "kind": "symptom",
+   "why": "Leftover online holds are the subject of the February session."
+  },
+  {
+   "id": "q06",
+   "text": "how do i get my money back for a conference ticket i paid myself?",
+   "asked_at": "2026-03-05T11:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "A question about expenses; no session touches it."
+  },
+  {
+   "id": "q07",
+   "text": "the container list from one port operator was blank on monday morning although the overnight import had a green tick. what happened there?",
+   "asked_at": "2026-03-11T14:00:00Z",
+   "gold": [
+    "7b43b112-ecfd-5612-a7f2-409a43e4494a"
+   ],
+   "kind": "symptom",
+   "why": "Monday 9 March is the day of the first Corvane session, and the May one didn't exist yet."
+  },
+  {
+   "id": "q08",
+   "text": "how do we take a host down for patching without kicking players out of a running game?",
+   "asked_at": "2026-03-16T09:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The drain script was written on 1 July and nothing earlier covers it."
+  },
+  {
+   "id": "q09",
+   "text": "release DSP-2207 got blamed for something in february. what did it do exactly?",
+   "asked_at": "2026-03-17T10:00:00Z",
+   "gold": [
+    "8294962e-dc0d-5e8d-b15e-42068307cc8e"
+   ],
+   "kind": "identifier",
+   "why": "DSP-2207 appears only in the dispatch-api session, as the release that added the lookup inside the transaction."
+  },
+  {
+   "id": "q10",
+   "text": "finance downloaded the list of loads and the zeros at the front of the carrier numbers are gone. is there a way around it?",
+   "asked_at": "2026-03-20T16:35:00Z",
+   "gold": [
+    "91e79a81-c338-56ff-b05d-50cb7ba1ce5a"
+   ],
+   "kind": "symptom",
+   "why": "The export session added an Excel format that keeps the codes as text for exactly this."
+  },
+  {
+   "id": "q11",
+   "text": "handhelds at brannock record the same truck leaving twice when the wifi drops. do we handle that somewhere?",
+   "asked_at": "2026-03-24T10:45:00Z",
+   "gold": [
+    "d3003d6d-4563-5b64-8a16-9f6e4b8bf2ac"
+   ],
+   "kind": "symptom",
+   "why": "The March session added the dedupe step for repeated scans; the later correction didn't exist yet."
+  },
+  {
+   "id": "q12",
+   "text": "can customers make their server reboot itself every night somewhere in the panel?",
+   "asked_at": "2026-04-02T17:45:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The scheduled restart feature was only built on 14 May."
+  },
+  {
+   "id": "q13",
+   "text": "weekly repeating appointments are missing in month view but show up in day view",
+   "asked_at": "2026-04-06T13:05:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The calendar sessions are about a one hour shift, not about missing repeats."
+  },
+  {
+   "id": "q14",
+   "text": "why did people who only play at night get charged for nearly the whole of february?",
+   "asked_at": "2026-04-10T10:30:00Z",
+   "gold": [
+    "a7b6a5ae-3819-583a-aa0d-ec52c32942bd"
+   ],
+   "kind": "superseded",
+   "why": "The late March session replaces clock drift with sleeping servers being counted as running."
+  },
+  {
+   "id": "q15",
+   "text": "a few drivers only find out about a new job when they happen to look in the app, the phone stays silent. they all put the app on again in march",
+   "asked_at": "2026-04-13T07:40:00Z",
+   "gold": [
+    "ddc1b6c8-e57a-591e-8036-9f031cbd3da5"
+   ],
+   "kind": "symptom",
+   "why": "Reinstalling in March is what left the dead token in the android push session."
+  },
+  {
+   "id": "q16",
+   "text": "a customer couldn't get their 300 meg save game into the browser file tool last thursday, tiny ones worked. fixed?",
+   "asked_at": "2026-04-14T15:40:00Z",
+   "gold": [
+    "4fbd12ee-1267-5fcc-bbce-5edd16577073"
+   ],
+   "kind": "symptom",
+   "why": "Thursday 9 April is the day of the proxy template typo."
+  },
+  {
+   "id": "q17",
+   "text": "our arizona locations had the day calendar shifted by an hour in march. what fixed it for good?",
+   "asked_at": "2026-04-15T17:10:00Z",
+   "gold": [
+    "b47dbc5e-9c1f-5e62-a6d2-d2518a0e1c0f"
+   ],
+   "kind": "superseded",
+   "why": "The first fix changed nothing for the affected clinics; the later session corrected their stored zone."
+  },
+  {
+   "id": "q18",
+   "text": "patient cancelled this morning for a visit an hour later, and nobody waiting for a place was contacted. bug or intended?",
+   "asked_at": "2026-04-17T13:15:00Z",
+   "gold": [
+    "243dda2b-6608-5044-8bff-cd05350a2081"
+   ],
+   "kind": "symptom",
+   "why": "The waiting list session decided that slots less than 3 hours away are not offered."
+  },
+  {
+   "id": "q19",
+   "text": "some prices we gave out last week for the prairie north area have no fuel add-on at all. did someone look at that already?",
+   "asked_at": "2026-04-20T09:10:00Z",
+   "gold": [
+    "b271fdf2-1e5e-55dc-8672-f63513874e1e"
+   ],
+   "kind": "symptom",
+   "why": "The rates-service session found 212 Prairie North quotes with a surcharge of zero."
+  },
+  {
+   "id": "q20",
+   "text": "why were the average stay hours for brannock twice what the yard manager measured? i need the final explanation, not the interim one",
+   "asked_at": "2026-04-20T13:00:00Z",
+   "gold": [
+    "dc4fc4f4-c050-50a6-80dc-107101f7a029"
+   ],
+   "kind": "superseded",
+   "why": "The April session replaces the scanner explanation from March with the duplicated yard row in the join."
+  },
+  {
+   "id": "q21",
+   "text": "dwell for refrigerated containers is empty on the yard dashboard. not too high, just blank",
+   "asked_at": "2026-04-22T14:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The dwell sessions explain values that are too high at two yards, not missing ones for a container type."
+  },
+  {
+   "id": "q22",
+   "text": "did we ever decide on a chat widget for the marketing site?",
+   "asked_at": "2026-04-23T09:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers the marketing site."
+  },
+  {
+   "id": "q23",
+   "text": "sales claims that whatever we price first thing on a monday uses an outdated exchange rate. is that so?",
+   "asked_at": "2026-04-27T12:15:00Z",
+   "gold": [
+    "f6408f24-f406-5eb4-9ccf-ce537c8b719e"
+   ],
+   "kind": "symptom",
+   "why": "The April session is exactly about Monday morning quotes using Friday's rate, and the later correction didn't exist yet."
+  },
+  {
+   "id": "q24",
+   "text": "one afternoon the dispatchers' booking screen froze for everybody because our maps provider got slow and that somehow ate every db connection. did someone write up how a slow third party takes the database down with it?",
+   "asked_at": "2026-04-28T15:12:00Z",
+   "gold": [
+    "8294962e-dc0d-5e8d-b15e-42068307cc8e"
+   ],
+   "kind": "near_duplicate",
+   "why": "The slow outside call points to the dispatch-api session; the rates-service one with the same pool error had no outside call."
+  },
+  {
+   "id": "q25",
+   "text": "why did the april bills go out later than planned?",
+   "asked_at": "2026-05-04T08:10:00Z",
+   "gold": [
+    "7e59178c-d17a-5ddf-a490-81eaf43f6b03"
+   ],
+   "kind": "symptom",
+   "why": "The month close ran out of memory on 1 May and had to be rerun."
+  },
+  {
+   "id": "q26",
+   "text": "downloading from the load board tells a user to choose a shorter period. how big is too big?",
+   "asked_at": "2026-05-04T11:20:00Z",
+   "gold": [
+    "91e79a81-c338-56ff-b05d-50cb7ba1ce5a"
+   ],
+   "kind": "symptom",
+   "why": "The export session set the cap at 250k rows for CSV and 50k for Excel."
+  },
+  {
+   "id": "q27",
+   "text": "quoting backend: open db connections creep up bit by bit after every reboot until it refuses work a couple of hours later. has anybody looked into that one?",
+   "asked_at": "2026-05-05T09:40:00Z",
+   "gold": [
+    "b271fdf2-1e5e-55dc-8672-f63513874e1e"
+   ],
+   "kind": "near_duplicate",
+   "why": "A gradual climb after each restart in the quoting service is the leaked session in rates-service, not the sudden collapse in dispatch-api."
+  },
+  {
+   "id": "q28",
+   "text": "did updating the tz package solve the arizona shift, or was it something in the clinic records?",
+   "asked_at": "2026-05-06T11:00:00Z",
+   "gold": [
+    "b47dbc5e-9c1f-5e62-a6d2-d2518a0e1c0f"
+   ],
+   "kind": "superseded",
+   "why": "The later session says that the package had no effect and that six clinic records held the wrong zone."
+  },
+  {
+   "id": "q29",
+   "text": "customer went from hourly to monthly halfway through the month and got billed for both",
+   "asked_at": "2026-05-06T18:05:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The metering sessions are about sleeping servers and the month close, not about a change of plan."
+  },
+  {
+   "id": "q30",
+   "text": "password reset mail from the patient portal: people click the link right away and it says expired",
+   "asked_at": "2026-05-07T07:25:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The portal sessions are about slow sign-in; none covers reset links."
+  },
+  {
+   "id": "q31",
+   "text": "where does offer_next_in_line get its time limits from? i want to change the one for next-day slots",
+   "asked_at": "2026-05-07T12:40:00Z",
+   "gold": [
+    "243dda2b-6608-5044-8bff-cd05350a2081"
+   ],
+   "kind": "identifier",
+   "why": "The function was written in the waiting list session, which also sets the answer times."
+  },
+  {
+   "id": "q32",
+   "text": "driver pressed the button twice in a tunnel and got the same freight booked twice. do we have protection against that now?",
+   "asked_at": "2026-05-08T15:55:00Z",
+   "gold": [
+    "e15c80ba-e600-5b1c-ac31-a50c0adf8e3c"
+   ],
+   "kind": "symptom",
+   "why": "The idempotency session deals with repeated accepts on bad signal."
+  },
+  {
+   "id": "q33",
+   "text": "support needs one sentence on the inflated hourly bills from the start of the year. was it the server clocks?",
+   "asked_at": "2026-05-11T14:00:00Z",
+   "gold": [
+    "a7b6a5ae-3819-583a-aa0d-ec52c32942bd"
+   ],
+   "kind": "superseded",
+   "why": "Clock drift was the first conclusion and was taken back; sleeping servers were billed."
+  },
+  {
+   "id": "q34",
+   "text": "mexico lanes: quotes come out in dollars although the customer is set to pesos",
+   "asked_at": "2026-05-12T16:40:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The currency sessions are about Canadian amounts being too high, not about a customer's currency setting being ignored."
+  },
+  {
+   "id": "q35",
+   "text": "who can add me to the design files for the new logo?",
+   "asked_at": "2026-05-13T14:45:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers design or branding."
+  },
+  {
+   "id": "q36",
+   "text": "dispatch-api can't reach redis since the certificate change, every request logs connection refused. has anyone run into this?",
+   "asked_at": "2026-05-14T10:20:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The dispatch-api connection session is about the Postgres pool; no session mentions Redis or a certificate there."
+  },
+  {
+   "id": "q37",
+   "text": "signing in to the patient site was taking several seconds. was it because of the stronger password hashing?",
+   "asked_at": "2026-05-18T08:45:00Z",
+   "gold": [
+    "98e9d1d9-5b28-57c0-ad18-fc56c93d950a"
+   ],
+   "kind": "superseded",
+   "why": "The later session shows that hashing took 0.18 seconds and that an unindexed audit query took the rest."
+  },
+  {
+   "id": "q38",
+   "text": "earlier this year we did receive a corvane file with about 1800 lines in it and not one of them made it to the yard screen, with the job reporting success. what was the matter with the file?",
+   "asked_at": "2026-05-18T12:05:00Z",
+   "gold": [
+    "7b43b112-ecfd-5612-a7f2-409a43e4494a"
+   ],
+   "kind": "near_duplicate",
+   "why": "The file arrived and was full, so it is the separator change in March; in May no file was fetched at all."
+  },
+  {
+   "id": "q39",
+   "text": "a customer north of the border was overcharged by around 4 percent this spring. what do i tell them the reason was?",
+   "asked_at": "2026-05-20T15:30:00Z",
+   "gold": [
+    "5ebbe0b1-ec6c-51f1-a243-bb6525a806b8"
+   ],
+   "kind": "superseded",
+   "why": "The May session withdraws the stale weekend rate explanation and shows that some fees were converted twice."
+  },
+  {
+   "id": "q40",
+   "text": "people with a quenloch address complain about several copies of one appointment mail. is it us or them?",
+   "asked_at": "2026-05-21T08:20:00Z",
+   "gold": [
+    "34fd01a4-df43-50b9-9250-1d22af83a7de"
+   ],
+   "kind": "symptom",
+   "why": "The session shows that Quenloch delays first attempts and that our handler queued extra copies."
+  },
+  {
+   "id": "q41",
+   "text": "[alert] scheduler-0 restarted, reason OOMKilled, memory rising in a straight line since the last start. has this pod leaked before?",
+   "asked_at": "2026-05-22T06:35:00Z",
+   "gold": [
+    "45823955-3ee9-5ff9-8c72-3c96dd6cac4b"
+   ],
+   "kind": "near_duplicate",
+   "why": "The scheduler with a steady rise is the February watcher leak; the other out-of-memory session is the metering month close."
+  },
+  {
+   "id": "q42",
+   "text": "DSP-2390: which status do we send back when the first call hasn't finished yet?",
+   "asked_at": "2026-05-25T09:15:00Z",
+   "gold": [
+    "e15c80ba-e600-5b1c-ac31-a50c0adf8e3c"
+   ],
+   "kind": "identifier",
+   "why": "DSP-2390 is the idempotency session, which picks 425 for a request that is still running."
+  },
+  {
+   "id": "q43",
+   "text": "corvane containers appear twice in the yard screen since last night, as if the file had been imported two times",
+   "asked_at": "2026-05-26T11:10:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Both Corvane sessions are about nothing being loaded, never about rows loaded twice."
+  },
+  {
+   "id": "q44",
+   "text": "customer set a nightly reboot for 4 o'clock and it went off a good minute late. is that normal?",
+   "asked_at": "2026-05-26T18:20:00Z",
+   "gold": [
+    "3e5d2575-6a4d-514b-8945-df96a5e818f1"
+   ],
+   "kind": "symptom",
+   "why": "The feature adds up to 90 seconds of random offset on purpose."
+  },
+  {
+   "id": "q45",
+   "text": "clinic says a bunch of people got their reminder on the phone several times within a quarter of an hour. do we know how that can happen? it's sms, not mail",
+   "asked_at": "2026-05-28T13:45:00Z",
+   "gold": [
+    "001103b5-e249-5522-a8db-4ea40e662df8"
+   ],
+   "kind": "near_duplicate",
+   "why": "SMS decides it: the text batch was handed to several workers, while the May session is about repeated emails."
+  },
+  {
+   "id": "q46",
+   "text": "seeing `MissingFuelIndex` in the logs for a new region. where does that exception come from and what does it fall back to?",
+   "asked_at": "2026-05-28T16:20:00Z",
+   "gold": [
+    "b271fdf2-1e5e-55dc-8672-f63513874e1e"
+   ],
+   "kind": "identifier",
+   "why": "MissingFuelIndex was introduced in the rates-service session, with the last known week as fallback."
+  },
+  {
+   "id": "q47",
+   "text": "terraform state lock is stuck in the network account, who is able to release it?",
+   "asked_at": "2026-05-29T08:55:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session mentions Terraform or the network account."
+  },
+  {
+   "id": "q48",
+   "text": "[alert] metering-aggregator killed for memory at 00:11 UTC. it's the first of the month again, what was it last time?",
+   "asked_at": "2026-06-01T00:24:00Z",
+   "gold": [
+    "7e59178c-d17a-5ddf-a490-81eaf43f6b03"
+   ],
+   "kind": "near_duplicate",
+   "why": "The metering aggregator on the first of the month is the month close session, not the scheduler leak."
+  },
+  {
+   "id": "q49",
+   "text": "the same booking confirmation landed four times in one patient's inbox, and their employer's mail server is known to be picky about new senders. any history on this?",
+   "asked_at": "2026-06-02T10:10:00Z",
+   "gold": [
+    "34fd01a4-df43-50b9-9250-1d22af83a7de"
+   ],
+   "kind": "near_duplicate",
+   "why": "Email and a picky mail server point to the deferred-event requeue, not to the text message batches."
+  },
+  {
+   "id": "q50",
+   "text": "iphone drivers say nothing pops up for new loads since they updated the app today, android people are fine",
+   "asked_at": "2026-06-02T19:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked before the only session on this started on 3 June; the earlier push session is about reinstalled android phones."
+  },
+  {
+   "id": "q51",
+   "text": "PNL-918, is that out? and what's the shortest interval people can choose",
+   "asked_at": "2026-06-03T13:30:00Z",
+   "gold": [
+    "3e5d2575-6a4d-514b-8945-df96a5e818f1"
+   ],
+   "kind": "identifier",
+   "why": "PNL-918 is the scheduled restart feature, with one hour as the minimum."
+  },
+  {
+   "id": "q52",
+   "text": "a big part of the fleet wasn't told about new jobs yesterday morning, all of them iphone users. solved or still open?",
+   "asked_at": "2026-06-04T09:05:00Z",
+   "gold": [
+    "55a0f544-b488-5e26-b04a-9571492615cd"
+   ],
+   "kind": "symptom",
+   "why": "The iOS push session was on the morning of 3 June and ended with a server-side fix."
+  },
+  {
+   "id": "q53",
+   "text": "patients in the spanish group get their reminder texts in english since the template change",
+   "asked_at": "2026-06-04T12:35:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The reminder sessions are about repeated messages; none covers language."
+  },
+  {
+   "id": "q54",
+   "text": "gru1 orders hang while being created, and the hosts have half their disk free. has anyone seen this in that region?",
+   "asked_at": "2026-06-04T16:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked a day before the gru1 session; the earlier hang was full disks in another region."
+  },
+  {
+   "id": "q55",
+   "text": "what exactly did 0187_partition_claims_archive break?",
+   "asked_at": "2026-06-05T10:05:00Z",
+   "gold": [
+    "cc1d4371-8e0e-5e9d-a9cc-4b7a07fd60cb"
+   ],
+   "kind": "identifier",
+   "why": "The migration name appears only in the production claims session."
+  },
+  {
+   "id": "q56",
+   "text": "do drivers who never update the app still risk a double booking when their connection is poor?",
+   "asked_at": "2026-06-05T10:25:00Z",
+   "gold": [
+    "e15c80ba-e600-5b1c-ac31-a50c0adf8e3c"
+   ],
+   "kind": "symptom",
+   "why": "The session says that versions without the header behave as before until 5.9 is the minimum."
+  },
+  {
+   "id": "q57",
+   "text": "our scanner supplier asks whether their device software caused the inflated stay times at brannock and pell harbor. did it?",
+   "asked_at": "2026-06-08T09:20:00Z",
+   "gold": [
+    "dc4fc4f4-c050-50a6-80dc-107101f7a029"
+   ],
+   "kind": "superseded",
+   "why": "The first session blamed the scanners; the later one measured their share at just over 1% and found the real cause elsewhere."
+  },
+  {
+   "id": "q58",
+   "text": "dozens of sao paulo orders were waiting on friday although the hosts there had plenty of disk left. what was missing?",
+   "asked_at": "2026-06-08T12:50:00Z",
+   "gold": [
+    "ae599842-d2cf-5177-808c-347ce0a763c5"
+   ],
+   "kind": "symptom",
+   "why": "Sao Paulo with free disks is the port session of Friday 5 June, not the full disks in Frankfurt."
+  },
+  {
+   "id": "q59",
+   "text": "physio visits that start straight after another one get refused when we book them, other departments are fine",
+   "asked_at": "2026-06-08T14:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked a day before the physio session; the February one was about expired holds and affected everybody."
+  },
+  {
+   "id": "q60",
+   "text": "driver on an android phone wiped the app and set it up fresh, and since then no alert when a load is given to them. is that a known thing?",
+   "asked_at": "2026-06-08T14:20:00Z",
+   "gold": [
+    "ddc1b6c8-e57a-591e-8036-9f031cbd3da5"
+   ],
+   "kind": "near_duplicate",
+   "why": "Android plus a fresh install is the dead primary token from March; the June session is about iPhones after an app update."
+  },
+  {
+   "id": "q61",
+   "text": "is there a template for the quarterly access review, or do i start from a blank sheet?",
+   "asked_at": "2026-06-09T10:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers access reviews."
+  },
+  {
+   "id": "q62",
+   "text": "i'm about to reload the pre-prod database from a production copy. last time the claims job couldn't get at its tables afterwards, what has to be re-applied?",
+   "asked_at": "2026-06-10T09:00:00Z",
+   "gold": [
+    "ff260000-8b4e-55b3-b947-786603aef526"
+   ],
+   "kind": "near_duplicate",
+   "why": "Loading a production copy into staging is the March case; the production failure in May came from a migration."
+  },
+  {
+   "id": "q63",
+   "text": "new-load alerts vanished for practically everyone with an iphone right after they took the latest version. what was the reason in the end?",
+   "asked_at": "2026-06-11T08:15:00Z",
+   "gold": [
+    "55a0f544-b488-5e26-b04a-9571492615cd"
+   ],
+   "kind": "near_duplicate",
+   "why": "iPhones after a version update is the changed bundle id; the other push session is about reinstalled android phones."
+  },
+  {
+   "id": "q64",
+   "text": "the claims total in our export is a few cents off what the payer calculates. rounding?",
+   "asked_at": "2026-06-11T09:55:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The claims sessions cover database permissions and file encoding, not amounts."
+  },
+  {
+   "id": "q65",
+   "text": "to_quote_currency() takes a base currency for each line now. why was that added?",
+   "asked_at": "2026-06-12T13:25:00Z",
+   "gold": [
+    "5ebbe0b1-ec6c-51f1-a243-bb6525a806b8"
+   ],
+   "kind": "identifier",
+   "why": "The function appears only in the second Canada session, where it had converted CAD fees again."
+  },
+  {
+   "id": "q66",
+   "text": "servers in fra2 sit on 'deleting' for hours and the customer can't use the name again",
+   "asked_at": "2026-06-12T15:15:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The orchestrator sessions are about servers hanging while being created, not while being deleted."
+  },
+  {
+   "id": "q67",
+   "text": "server owner says the nightly reboot didn't happen while the thing was hibernating. should it have?",
+   "asked_at": "2026-06-15T07:05:00Z",
+   "gold": [
+    "3e5d2575-6a4d-514b-8945-df96a5e818f1"
+   ],
+   "kind": "symptom",
+   "why": "The feature session decided that a sleeping server skips its scheduled restart."
+  },
+  {
+   "id": "q68",
+   "text": "corvane swear they dropped their files off but nothing arrived on our side for several days, and the import didn't complain. what was behind that last time?",
+   "asked_at": "2026-06-15T11:30:00Z",
+   "gold": [
+    "8f1fbbf6-dcb1-5cd0-a376-5a7858baaa6b"
+   ],
+   "kind": "near_duplicate",
+   "why": "Nothing arriving for several days is the refused SFTP connection in May, not the March run that read a file and rejected its lines."
+  },
+  {
+   "id": "q69",
+   "text": "physio team lead asks why their mornings have fewer openings than two weeks ago",
+   "asked_at": "2026-06-15T12:30:00Z",
+   "gold": [
+    "5c6a559e-03fe-5138-8468-697077b27d6b"
+   ],
+   "kind": "symptom",
+   "why": "The June session changed availability so that a physio morning offers 6 slots instead of 8."
+  },
+  {
+   "id": "q70",
+   "text": "玩家每个小时固定掉线一次，最后查出来是什么原因？跟 conntrack 有关系吗",
+   "asked_at": "2026-06-16T03:20:00Z",
+   "gold": [
+    "53e42f49-5969-52ed-aeac-85cdc062aac3"
+   ],
+   "kind": "superseded",
+   "why": "The June session says that conntrack was a coincidence and that the hourly certificate script restarted the proxy."
+  },
+  {
+   "id": "q71",
+   "text": "audit wants to know why payers got no claim files from us for two nights at the end of may. what was the reason?",
+   "asked_at": "2026-06-16T08:25:00Z",
+   "gold": [
+    "cc1d4371-8e0e-5e9d-a9cc-4b7a07fd60cb"
+   ],
+   "kind": "near_duplicate",
+   "why": "Real payers and two missed nights in late May mean the production failure after the migration, not the staging one in March."
+  },
+  {
+   "id": "q72",
+   "text": "brazil customers couldn't spin up anything new at the start of june. what had run out there?",
+   "asked_at": "2026-06-17T18:40:00Z",
+   "gold": [
+    "ae599842-d2cf-5177-808c-347ce0a763c5"
+   ],
+   "kind": "near_duplicate",
+   "why": "Brazil in June is the exhausted port range; the similar session in February is about disks in Frankfurt."
+  },
+  {
+   "id": "q73",
+   "text": "reception at several clinics got refused on times that looked open, for every type of visit, a day or two after the kubernetes upgrade. what was blocking them?",
+   "asked_at": "2026-06-18T16:30:00Z",
+   "gold": [
+    "55547dec-c73b-5d60-8324-896b516a42a1"
+   ],
+   "kind": "near_duplicate",
+   "why": "All visit types and the cluster upgrade point to the suspended sweeper in February, not to the physio cleaning gap."
+  },
+  {
+   "id": "q74",
+   "text": "players on one internet provider get 200 ms ping every evening. nobody is dropped, it's just slow",
+   "asked_at": "2026-06-18T20:10:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The edge-proxy sessions are about hourly disconnects and upload size, not about latency at one provider."
+  },
+  {
+   "id": "q75",
+   "text": "前阵子早上打开堆场报表总是空的，这两天又正常了，之前是哪里出了问题？",
+   "asked_at": "2026-06-19T02:10:00Z",
+   "gold": [
+    "fadd291a-7721-5456-895b-4a5dbf25aea2"
+   ],
+   "kind": "symptom",
+   "why": "The slot_rollup session explains the empty morning report by the sensors that held the worker slots."
+  },
+  {
+   "id": "q76",
+   "text": "physiotherapy desk: the calendar offers back-to-back visits and then rejects them. who looked at this and what came out?",
+   "asked_at": "2026-06-19T07:50:00Z",
+   "gold": [
+    "5c6a559e-03fe-5138-8468-697077b27d6b"
+   ],
+   "kind": "near_duplicate",
+   "why": "Only physiotherapy and only back-to-back slots is the 10 minute gap in June, not the expired holds that hit everybody."
+  },
+  {
+   "id": "q77",
+   "text": "DeviceTokenNotForTopic is back in the push-sender log, 12 times today. what did it mean the last time?",
+   "asked_at": "2026-06-20T07:10:00Z",
+   "gold": [
+    "55a0f544-b488-5e26-b04a-9571492615cd"
+   ],
+   "kind": "identifier",
+   "why": "The error name appears only in the iOS push session."
+  },
+  {
+   "id": "q78",
+   "text": "merrowin bounced claims for members with accents in their surname, is that known?",
+   "asked_at": "2026-06-22T15:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked two days before the only session on the Merrowin rejections."
+  },
+  {
+   "id": "q79",
+   "text": "在 panel 里下载备份，超过 2 GB 的文件下到一半就断，有人查过吗？",
+   "asked_at": "2026-06-24T06:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The panel and mods sessions are about uploads being refused, not about large downloads that break off."
+  },
+  {
+   "id": "q80",
+   "text": "frankfurt, back in winter: creating a server hung for ages. was that storage or something with the network? writing the yearly review",
+   "asked_at": "2026-06-25T17:00:00Z",
+   "gold": [
+    "af64a8f8-b8c3-5bd0-ada5-c12413b8fe2b"
+   ],
+   "kind": "near_duplicate",
+   "why": "Frankfurt in winter is the February session with full image disks; the June one is about Sao Paulo and ports."
+  },
+  {
+   "id": "q81",
+   "text": "有家保险公司退回来一批理赔，说会员名字跟他们系统对不上，是我们这边的问题吗？",
+   "asked_at": "2026-06-26T03:00:00Z",
+   "gold": [
+    "a727051c-ba7d-5c43-a6eb-aa825bfb8634"
+   ],
+   "kind": "symptom",
+   "why": "The Merrowin session explains the rejected names by the wrong file encoding on our side."
+  },
+  {
+   "id": "q82",
+   "text": "which change made large world files bounce in the web file manager for an afternoon in spring? need it for the postmortem list",
+   "asked_at": "2026-06-26T09:30:00Z",
+   "gold": [
+    "4fbd12ee-1267-5fcc-bbce-5edd16577073"
+   ],
+   "kind": "near_duplicate",
+   "why": "World files in the file manager in spring is the proxy template typo in April, not the modpack limit in June."
+  },
+  {
+   "id": "q83",
+   "text": "slot_rollup: why do its sensors run in a pool of their own?",
+   "asked_at": "2026-06-29T09:35:00Z",
+   "gold": [
+    "fadd291a-7721-5456-895b-4a5dbf25aea2"
+   ],
+   "kind": "identifier",
+   "why": "slot_rollup appears only in the session that moved the sensors to a separate pool."
+  },
+  {
+   "id": "q84",
+   "text": "can i lower SCAN_RETENTION_DAYS in yard-etl? storage costs are up",
+   "asked_at": "2026-06-29T14:50:00Z",
+   "gold": [
+    "ce69e972-de0a-5ae9-87ec-1c279bf91572"
+   ],
+   "kind": "identifier",
+   "why": "Only the cleanup session looked up why the setting is 45."
+  },
+  {
+   "id": "q85",
+   "text": "CLM-412 broke something at one payer. which one, and what was it?",
+   "asked_at": "2026-06-30T08:00:00Z",
+   "gold": [
+    "a727051c-ba7d-5c43-a6eb-aa825bfb8634"
+   ],
+   "kind": "identifier",
+   "why": "CLM-412 appears only in the Merrowin encoding session."
+  },
+  {
+   "id": "q86",
+   "text": "somebody couldn't upload a 7 MB mod bundle last week although the documented maximum was 8. how does that add up?",
+   "asked_at": "2026-06-30T12:15:00Z",
+   "gold": [
+    "1111d74f-0e18-5a77-8513-0a57c61060a6"
+   ],
+   "kind": "near_duplicate",
+   "why": "A mod bundle below the nominal 8 MB limit is the base64 overhead in mods-api; the April case was world files refused at the proxy."
+  },
+  {
+   "id": "q87",
+   "text": "PORT_ALLOC_NONE in waw1 this time, retry=80. what did we do about it in the other region?",
+   "asked_at": "2026-07-03T06:55:00Z",
+   "gold": [
+    "ae599842-d2cf-5177-808c-347ce0a763c5"
+   ],
+   "kind": "identifier",
+   "why": "PORT_ALLOC_NONE appears only in the gru1 session, which released the orphaned ports."
+  },
+  {
+   "id": "q88",
+   "text": "how long does drain_quiet.sh wait for players if i don't pass anything?",
+   "asked_at": "2026-07-06T07:30:00Z",
+   "gold": [
+    "6c8f6872-12ff-50e1-8f16-caa876f7197a"
+   ],
+   "kind": "identifier",
+   "why": "The script was written in the kernel rollout session, with 3 hours as the default."
+  },
+  {
+   "id": "q89",
+   "text": "some players on a frankfurt box got moved in the middle of a match last week, with a message in chat first. was that planned work?",
+   "asked_at": "2026-07-08T11:45:00Z",
+   "gold": [
+    "6c8f6872-12ff-50e1-8f16-caa876f7197a"
+   ],
+   "kind": "symptom",
+   "why": "The kernel rollout session lists three forced moves with warnings on a Frankfurt host."
+  },
+  {
+   "id": "q90",
+   "text": "the reboots in brazil are on hold over the weekend, is that on purpose?",
+   "asked_at": "2026-07-10T16:00:00Z",
+   "gold": [
+    "6c8f6872-12ff-50e1-8f16-caa876f7197a"
+   ],
+   "kind": "symptom",
+   "why": "The session says not to run the rollout in gru1 on a weekend because the evening peak needs four of its five hosts."
+  }
+ ]
+}

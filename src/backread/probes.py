@@ -1,0 +1,205 @@
+"""The four things the model may do: read a file, search, read a history, read a commit.
+
+Everything is read from git's own storage at one fixed commit, never from the working
+folder. So there is no path that leads outside the repository, a link is only a link,
+and the same question at the same commit gives the same answer next year.
+
+ADR-005 says why this is not a shell with a list of allowed commands.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from .redact import MASK, redact
+
+MAX_LINES = 400
+MAX_MATCHES = 60
+MAX_CHARS = 24_000
+_HASH = re.compile(r"[0-9a-f]{7,40}")
+_KEY_BODY = re.compile(r"^([+\- ]?)(?=.*[G-Zg-z+/])[A-Za-z0-9+/]{64}$", re.M)  # a key shown without its first line
+# A repository's own git settings can name programs to run. None of them may.
+_SAFE = [
+    "--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+    "-c", "log.showSignature=false", "-c", "core.quotePath=false",
+]  # fmt: skip
+
+
+class Refused(Exception):
+    """The question cannot be asked. The text goes back to the model."""
+
+
+@dataclass(frozen=True, slots=True)
+class Repo:
+    root: Path
+    commit: str
+
+    @classmethod
+    def open(cls, folder: str | Path) -> Repo:
+        try:
+            root = Path(_git(Path(folder), "rev-parse", "--show-toplevel").strip())
+            return cls(root, _git(root, "rev-parse", "--verify", "HEAD^{commit}").strip())
+        except (Refused, OSError) as problem:
+            if shutil.which("git") is None:
+                raise Refused("git was not found") from problem
+            raise Refused(f"{folder} is not a git repository with a commit") from problem
+
+    def git(self, *args: str, fine: tuple[int, ...] = (0,)) -> str:
+        return _git(self.root, *args, fine=fine)
+
+    def uncommitted(self) -> tuple[str, ...]:
+        """Tracked files whose working copy differs. The probes do not see those changes."""
+        off = []
+        for key in self.git("config", "-z", "--name-only", "--get-regexp", r"^filter\.", fine=(0, 1)).split("\0"):
+            if "=" in key or "\n" in key:  # it cannot be named on the command line, so it cannot be switched off
+                raise Refused("a filter in this repository's settings has a strange name")
+            if key.endswith((".clean", ".process")):  # comparing a file would run these
+                off += ["-c", f"{key}="]
+        out = self.git(
+            *off, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty"
+        )
+        return tuple(row[3:] for row in out.split("\0") if row)
+
+
+def _git(root: Path, *args: str, fine: tuple[int, ...] = (0,)) -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C",
+    }  # fmt: skip
+    try:
+        done = subprocess.run(
+            ["git", *_SAFE, *args], cwd=root, env=env, capture_output=True, timeout=20, check=False,
+            stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired as slow:
+        raise Refused("that took too long; ask for less") from slow
+    if done.returncode not in fine:
+        raise Refused(done.stderr.decode(errors="replace").strip().splitlines()[-1][:200] if done.stderr else "failed")
+    return done.stdout.decode(errors="replace")
+
+
+def _inside(path: str) -> str:
+    clean = PurePosixPath(path)
+    if not path or clean.is_absolute() or ".." in clean.parts or path[0] in ":~" or re.search(r"[\0\n\\]", path):
+        raise Refused("give a path inside the repository, like src/app.py")
+    return str(clean)
+
+
+def _blob(repo: Repo, path: str) -> list[str] | None:
+    """The file's lines with secrets masked over the whole file, or None for something that is not text."""
+    text = repo.git("cat-file", "blob", f"{repo.commit}:{path}")
+    return None if "\0" in text else redact(text).split("\n")
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + "\n… cut here; ask for a smaller part"
+
+
+def read_file(repo: Repo, path: str, first: int = 1, last: int = MAX_LINES) -> str:
+    path = _inside(path)
+    if path == ".":
+        kind = "tree"
+    else:
+        listed = repo.git("ls-tree", "-z", repo.commit, "--", path)
+        if not listed:
+            raise Refused("no such file at this commit")
+        mode, kind = listed.split()[:2]
+        if mode == "120000":
+            raise Refused("that is a link, not a file; links are not followed")
+    if kind == "tree":
+        names = repo.git("ls-tree", "-z", repo.commit if path == "." else f"{repo.commit}:{path}").split("\0")
+        return _cut("a folder:\n" + "\n".join(f"{n.split(chr(9))[1]}{'/' * (' tree ' in n)}" for n in names if n))
+    if kind != "blob":
+        raise Refused("that is another repository inside this one")
+    lines = _blob(repo, path)
+    if lines is None:
+        raise Refused("not a text file")
+    if lines[-1] == "":
+        lines.pop()
+    first = max(first, 1)
+    last = min(last, first + MAX_LINES - 1, len(lines))
+    if first > last:
+        raise Refused(f"the file has {len(lines)} lines")
+    shown = "\n".join(f"{n}| {lines[n - 1]}" for n in range(first, last + 1))
+    return _cut(shown + (f"\n… lines {last + 1} to {len(lines)} not shown" if last < len(lines) else ""))
+
+
+def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
+    if not pattern or "\n" in pattern or "\0" in pattern:
+        raise Refused("give one line to search for")
+    if glob.startswith(":"):
+        raise Refused("give a plain file pattern, like *.py or src/")
+    args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", "-e", pattern, repo.commit]
+    found = repo.git(*args, "--", *([glob] if glob else []), fine=(0, 1))
+    hits = [row.split("\0", 2)[:2] for row in found.split("\n") if row.count("\0") >= 2]
+    if not hits:
+        return "no matches"  # the pattern is not repeated here: an answer must not contain the model's own words
+    files: dict[str, list[str]] = {}
+    rows = []
+    for name, number in hits[:MAX_MATCHES]:
+        path = name.split(":", 1)[1]
+        if path not in files:
+            files[path] = _blob(repo, path) or []
+        text = files[path][int(number) - 1].strip() if int(number) <= len(files[path]) else MASK
+        rows.append(f"{path}:{number}| {text[:300]}")
+    more = f"\n… {len(hits) - MAX_MATCHES} more matches not shown" if len(hits) > MAX_MATCHES else ""
+    return _cut("\n".join(rows) + more)
+
+
+def file_history(repo: Repo, path: str, limit: int = 20) -> str:
+    path = _inside(path)
+    limit = min(max(limit, 1), 50)
+    out = repo.git(
+        "log", "--follow", f"-n{limit}", "--format=%H%x09%cs%x09%s", "--no-color", repo.commit, "--", path
+    )  # fmt: skip
+    if not out:
+        raise Refused("no commit in the current history touched that path")
+    rows = (row.split("\t", 2) for row in out.splitlines())
+    return _cut(redact("\n".join(f"{full[:12]} {day} {subject}" for full, day, subject in rows)))
+
+
+def show_commit(repo: Repo, commit: str, path: str = "") -> str:
+    if not _HASH.fullmatch(commit):
+        raise Refused("give a commit hash from file_history")
+    full = repo.git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}", fine=(0, 1)).strip()
+    if not full:
+        raise Refused("no such commit in this repository")
+    known = _works(repo, "merge-base", "--is-ancestor", full, repo.commit)
+    where = [":(literal)" + _inside(path)] if path else []
+    out = repo.git(
+        "show", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--full-index", "-U3",
+        "--diff-algorithm=histogram", "--src-prefix=a/", "--dst-prefix=b/", "--format=%H%n%cs%n%B", "--patch", full,
+        "--", *where,
+    )  # fmt: skip
+    body = "\n".join(line for line in out.split("\n") if not line.startswith("index "))
+    body = _KEY_BODY.sub(lambda m: m.group(1) + MASK, redact(body))
+    return _cut(f"{'in' if known else 'NOT in'} the history of the code being checked\n{body}".rstrip())
+
+
+def _works(repo: Repo, *args: str) -> bool:
+    try:
+        repo.git(*args)
+    except Refused:
+        return False
+    return True
+
+
+PROBES: dict[str, Callable[..., str]] = {f.__name__: f for f in (read_file, search_code, file_history, show_commit)}
+
+
+def run(repo: Repo, probe: str, args: dict) -> str:
+    """One look-up. Bad names, bad arguments and secrets in arguments are refused, not guessed at."""
+    if probe not in PROBES:
+        raise Refused(f"there is no {probe}")
+    if any(isinstance(v, str) and redact(v) != v for v in args.values()):
+        raise Refused("that looks like a secret")
+    try:
+        return PROBES[probe](repo, **args)
+    except (TypeError, ValueError, AttributeError, OSError) as problem:  # the last: longer than a command may be
+        raise Refused(f"wrong arguments: {problem}") from problem

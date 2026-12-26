@@ -1,0 +1,48 @@
+[project]
+name = "backread"
+version = "0.1.0"
+description = "Finds the past coding-agent session that already answered a question, checks the answer against the code as it is now, and drafts a reply for you to approve."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
+authors = [{ name = "Chi Zhang" }]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/ChiChasesCheese/backread"
+
+[project.scripts]
+backread = "backread.cli:main"
+
+[project.optional-dependencies]
+slack = ["slack_sdk>=3.30"]
+dev = ["pytest>=8", "slack_sdk>=3.30"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+# Breaks the code in one place at a time and sees whether a test notices. Before a release, by hand: it takes a while.
+#   uv run --with mutmut mutmut run      then      uv run --with mutmut mutmut results
+# It picks tests by function, so some that would notice have no turn: docs/runs, 018.
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+also_copy = ["scripts", "evals", "docs", "changes", "README.md", "pyproject.toml"]
+do_not_mutate = ["src/backread/eval*.py"]  # they measure; they are not the product
+disable_mutation_types = ["string"]        # the wording of a sentence is not what the tests are for
+process_isolation = "forkserver"           # the tests use threads

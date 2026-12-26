@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-23T00:25:47+00:00",
+  "ended": null,
+  "finished": true,
+  "stopped_by": null,
+  "commit": "671eac4e1fa171b2fe079d1dc031682fabd55946",
+  "uncommitted_changes": null,
+  "command": "python scripts/demo.py --send",
+  "questions": "check-tune.json",
+  "questions_sha256": "00419884082193a0861586040ba69d8f44452bed60c3dc4638c0fc8d85ddf626",
+  "set": "tuning",
+  "count": 1,
+  "claude_code": null,
+  "python": null,
+  "system": "macOS, version not written down",
+  "calls": 4,
+  "failed_calls": null,
+  "usd": null,
+  "models": null,
+  "model_asked_for": "sonnet",
+  "written_afterwards": "Put together after the run from the output it printed. null means that nobody wrote it down. Not a scored run: one question, the whole way. The start is when the tests before it were done. Its end was not timed. The calls are worked out from the code: pick, note, check, draft."
+}

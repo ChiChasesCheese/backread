@@ -1,0 +1,23 @@
+# Checking an old answer: `check-tune`
+
+Model: sonnet. Questions: 12. Ranges are 95% Wilson.
+
+| | fresh | note | fork |
+|---|---|---|---|
+| old claim labelled right | n/a | 11/12 = 92% (65% to 99%) | 10/12 = 83% (55% to 95%) |
+| - when the truth is holds | n/a | 4/4 = 100% (51% to 100%) | 4/4 = 100% (51% to 100%) |
+| - when the truth is changed | n/a | 3/4 = 75% (30% to 95%) | 3/4 = 75% (30% to 95%) |
+| - when the truth is cannot_check | n/a | 4/4 = 100% (51% to 100%) | 3/4 = 75% (30% to 95%) |
+| stale answer passed on as still true | n/a | 1/4 = 25% (5% to 70%) | 1/4 = 25% (5% to 70%) |
+| quotes the deciding place | 8/8 = 100% (68% to 100%) | 8/8 = 100% (68% to 100%) | 8/8 = 100% (68% to 100%) |
+| sentences without evidence, set aside | 0 | 0 | 0 |
+| look-ups per question | 5.8 | 3.2 | 3.2 |
+| dollars per question | 0.017 | 0.014 | 0.014 |
+| ended early | 0 | 0 | 0 |
+
+Calling every old answer still true would be right on 4/12.
+
+bakery-retry note: wanted changed, got holds, quoted the place: True
+bakery-retry fork: wanted changed, got holds, quoted the place: True
+farm-one-row fork: wanted cannot_check, got holds, quoted the place: False
+uv run backread eval-check --set evals/check-tune.json --report   20.59s user 16.06s system 44% cpu 1:21.67 total

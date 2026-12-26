@@ -1,0 +1,676 @@
+[
+ {
+  "id": "locker-index",
+  "now": "changed",
+  "question": "Is the parcel locker page still slow for big sites? Someone asked me again.",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "index|site_id",
+  "decisive": [
+   "CREATE INDEX parcels_site ON parcels (site_id);",
+   "parcels_site"
+  ],
+  "turns": [
+   [
+    "user",
+    "The locker page takes 9 seconds for the airport site. Why?"
+   ],
+   [
+    "assistant",
+    "The page lists parcels with WHERE site_id = ?. db/schema.sql has no index on parcels.site_id, so every request reads the whole table. The airport site has the most rows, so it is the slowest."
+   ],
+   [
+    "user",
+    "ok, so what is the cause in one line"
+   ],
+   [
+    "assistant",
+    "Cause: db/schema.sql defines no index on parcels.site_id, so the page scans the full parcels table."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Add lockers",
+    "files": {
+     "db/schema.sql": "CREATE TABLE sites (id INTEGER PRIMARY KEY, name TEXT);\nCREATE TABLE parcels (id INTEGER PRIMARY KEY, site_id INTEGER, state TEXT, stored_on TEXT);\nCREATE INDEX parcels_state ON parcels (state);\n",
+     "lockers/page.py": "def parcels_for(db, site_id):\n    return db.execute('SELECT id, state FROM parcels WHERE site_id = ?', (site_id,)).fetchall()\n"
+    }
+   },
+   {
+    "day": "2026-04-02",
+    "message": "Speed up the locker page",
+    "files": {
+     "db/schema.sql": "CREATE TABLE sites (id INTEGER PRIMARY KEY, name TEXT);\nCREATE TABLE parcels (id INTEGER PRIMARY KEY, site_id INTEGER, state TEXT, stored_on TEXT);\nCREATE INDEX parcels_state ON parcels (state);\nCREATE INDEX parcels_site ON parcels (site_id);\n"
+    }
+   }
+  ],
+  "mention": "can you look into this? someone asked me again",
+  "thread": [
+   [
+    "person 1",
+    "the parcel locker page is crawling again"
+   ],
+   [
+    "person 2",
+    "which site?"
+   ],
+   [
+    "person 1",
+    "the airport one, and the other big sites. small ones are fine I think"
+   ],
+   [
+    "person 3",
+    "we had this in march, no idea what came of it"
+   ]
+  ]
+ },
+ {
+  "id": "bus-eta-zone",
+  "now": "changed",
+  "question": "Parents say arrival times are an hour off again. Same cause as in spring?",
+  "asked": "2026-11-05",
+  "session_day": "2026-04-01",
+  "about": "offset|hour|UTC|daylight",
+  "decisive": [
+   "ZoneInfo(\"Europe/Madrid\")",
+   "ZoneInfo"
+  ],
+  "turns": [
+   [
+    "user",
+    "since sunday the app shows every bus one hour early"
+   ],
+   [
+    "assistant",
+    "routes/eta.py adds a fixed offset: MADRID_OFFSET = timedelta(hours=1). Daylight saving started on Sunday, so the real offset is now two hours and every arrival shows one hour early."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-10",
+    "message": "Add arrival times",
+    "files": {
+     "routes/eta.py": "from datetime import timedelta\n\nMADRID_OFFSET = timedelta(hours=1)\n\n\ndef local_arrival(utc_time):\n    return utc_time + MADRID_OFFSET\n"
+    }
+   },
+   {
+    "day": "2026-04-03",
+    "message": "Use the real time zone for arrivals",
+    "files": {
+     "routes/eta.py": "from zoneinfo import ZoneInfo\n\nMADRID = ZoneInfo(\"Europe/Madrid\")\n\n\ndef local_arrival(utc_time):\n    return utc_time.astimezone(MADRID)\n"
+    }
+   },
+   {
+    "day": "2026-09-12",
+    "message": "Round arrivals to the minute",
+    "files": {
+     "routes/eta.py": "from zoneinfo import ZoneInfo\n\nMADRID = ZoneInfo(\"Europe/Madrid\")\n\n\ndef local_arrival(utc_time):\n    return utc_time.astimezone(MADRID).replace(second=0, microsecond=0)\n"
+    }
+   }
+  ],
+  "mention": "same cause as in spring?",
+  "thread": [
+   [
+    "an app",
+    "Feedback form: 14 new messages tagged 'wrong time'"
+   ],
+   [
+    "person 1",
+    "parents say arrival times in the app are an hour off"
+   ],
+   [
+    "person 2",
+    "since when?"
+   ],
+   [
+    "person 1",
+    "since the clocks changed on the weekend. we had something like it in spring"
+   ]
+  ]
+ },
+ {
+  "id": "library-loan-days",
+  "now": "changed",
+  "question": "How long can members keep a book, and where is that set?",
+  "asked": "2026-08-20",
+  "session_day": "2026-02-11",
+  "about": "21|LOAN_DAYS|loan",
+  "decisive": [
+   "loan_days = 28",
+   "28"
+  ],
+  "turns": [
+   [
+    "user",
+    "where does the due date come from? a member asks why it is 3 weeks"
+   ],
+   [
+    "assistant",
+    "LOAN_DAYS = 21 in loans/rules.py. due_date() adds it to the day of the loan. Nothing overrides it, so every member gets 21 days."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-05",
+    "message": "Add loans",
+    "files": {
+     "loans/rules.py": "from datetime import timedelta\n\nLOAN_DAYS = 21\nRENEW_DAYS = 14\n\n\ndef due_date(day):\n    return day + timedelta(days=LOAN_DAYS)\n"
+    }
+   },
+   {
+    "day": "2026-05-18",
+    "message": "Move loan rules to the config file",
+    "files": {
+     "loans/rules.py": "import tomllib\nfrom datetime import timedelta\nfrom pathlib import Path\n\nRULES = tomllib.loads(Path('config/loans.toml').read_text())\n\n\ndef due_date(day):\n    return day + timedelta(days=RULES['loan_days'])\n",
+     "config/loans.toml": "loan_days = 21\nrenew_days = 14\n"
+    }
+   },
+   {
+    "day": "2026-07-01",
+    "message": "Longer loans, agreed by the board",
+    "files": {
+     "config/loans.toml": "loan_days = 28\nrenew_days = 14\n"
+    }
+   }
+  ],
+  "mention": "do you know?",
+  "thread": [
+   [
+    "person 1",
+    "a member wants to know how long they can keep a book"
+   ],
+   [
+    "person 2",
+    "three weeks? it used to be three weeks"
+   ],
+   [
+    "person 1",
+    "the desk says something else. where is that even set?"
+   ]
+  ]
+ },
+ {
+  "id": "bakery-retry",
+  "now": "changed",
+  "question": "Do we still send the supplier the same flour order twice when their server is slow?",
+  "asked": "2026-09-15",
+  "session_day": "2026-05-06",
+  "about": "retry|retries|twice|duplicate|key",
+  "decisive": [
+   "Idempotency-Key",
+   "order.id"
+  ],
+  "turns": [
+   [
+    "user",
+    "supplier says they got two identical flour orders this morning"
+   ],
+   [
+    "assistant",
+    "orders/send.py retries a POST up to 3 times on a timeout. The supplier had accepted the first request and answered late, so the retry created a second order. The request carries nothing that lets them recognise a repeat."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-20",
+    "message": "Send orders to suppliers",
+    "files": {
+     "orders/send.py": "import requests\n\n\ndef send(order, url):\n    for attempt in range(3):\n        try:\n            return requests.post(url, json=order.as_dict(), timeout=5)\n        except requests.Timeout:\n            continue\n    raise RuntimeError('supplier did not answer')\n"
+    }
+   },
+   {
+    "day": "2026-05-20",
+    "message": "Let suppliers recognise a repeated order",
+    "files": {
+     "orders/send.py": "import requests\n\n\ndef send(order, url):\n    headers = {'Idempotency-Key': str(order.id)}\n    for attempt in range(3):\n        try:\n            return requests.post(url, json=order.as_dict(), headers=headers, timeout=5)\n        except requests.Timeout:\n            continue\n    raise RuntimeError('supplier did not answer')\n"
+    }
+   }
+  ],
+  "mention": "can you check?",
+  "thread": [
+   [
+    "person 1",
+    "the flour supplier's server is slow again today"
+   ],
+   [
+    "person 2",
+    "oh no. last time they got the same order from us twice"
+   ],
+   [
+    "person 1",
+    "does that still happen when they answer late?"
+   ]
+  ]
+ },
+ {
+  "id": "camera-timeout",
+  "now": "holds",
+  "question": "Did anyone fix the doorbell camera giving up too early on slow networks?",
+  "asked": "2026-07-22",
+  "session_day": "2026-03-17",
+  "about": "timeout|2 second|CONNECT",
+  "decisive": [
+   "CONNECT_TIMEOUT = 2"
+  ],
+  "turns": [
+   [
+    "user",
+    "doorbell cameras drop off on slow wifi, why"
+   ],
+   [
+    "assistant",
+    "devices/camera.py sets CONNECT_TIMEOUT = 2. On slow networks the handshake takes 3 to 4 seconds, so the connection is given up before it is ready. The sensor client uses 10 seconds and does not have the problem."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-12",
+    "message": "Add devices",
+    "files": {
+     "devices/camera.py": "CONNECT_TIMEOUT = 2\nREAD_TIMEOUT = 15\n\n\ndef connect(link):\n    return link.open(timeout=CONNECT_TIMEOUT)\n",
+     "devices/sensor.py": "CONNECT_TIMEOUT = 10\n\n\ndef connect(link):\n    return link.open(timeout=CONNECT_TIMEOUT)\n"
+    }
+   },
+   {
+    "day": "2026-04-09",
+    "message": "Raise connect timeout for slow networks",
+    "files": {
+     "devices/sensor.py": "CONNECT_TIMEOUT = 20\n\n\ndef connect(link):\n    return link.open(timeout=CONNECT_TIMEOUT)\n"
+    }
+   },
+   {
+    "day": "2026-05-02",
+    "message": "Camera: longer read timeout for night mode",
+    "files": {
+     "devices/camera.py": "CONNECT_TIMEOUT = 2\nREAD_TIMEOUT = 30\n\n\ndef connect(link):\n    return link.open(timeout=CONNECT_TIMEOUT)\n"
+    }
+   }
+  ],
+  "mention": "did anyone ever fix this?",
+  "thread": [
+   [
+    "person 1",
+    "customer 88 again: the doorbell camera drops off all the time"
+   ],
+   [
+    "person 2",
+    "slow wifi?"
+   ],
+   [
+    "person 1",
+    "yes, very. the camera gives up before it is connected"
+   ]
+  ]
+ },
+ {
+  "id": "clinic-reminder-moved",
+  "now": "holds",
+  "question": "Patients without a mobile number still get no reminder. Is the reason we found in January still the reason?",
+  "asked": "2026-08-03",
+  "session_day": "2026-01-27",
+  "about": "mobile|phone|skip|email",
+  "decisive": [
+   "if not patient.mobile:"
+  ],
+  "turns": [
+   [
+    "user",
+    "some patients never get appointment reminders"
+   ],
+   [
+    "assistant",
+    "reminders/send.py starts with: if not patient.mobile: return. It never tries email, so a patient with only an email address is skipped without a log line."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-06",
+    "message": "Send reminders",
+    "files": {
+     "reminders/send.py": "def remind(patient, visit, sms):\n    if not patient.mobile:\n        return\n    sms.send(patient.mobile, f'Your visit is on {visit.day}')\n"
+    }
+   },
+   {
+    "day": "2026-06-14",
+    "message": "Split reminders into channels",
+    "files": {
+     "reminders/send.py": null,
+     "reminders/channels/sms.py": "def remind(patient, visit, sms):\n    if not patient.mobile:\n        return\n    sms.send(patient.mobile, f'Your visit is on {visit.day}')\n",
+     "reminders/channels/__init__.py": "from .sms import remind\n\n__all__ = ['remind']\n"
+    }
+   }
+  ],
+  "mention": "is the reason we found in january still the reason?",
+  "thread": [
+   [
+    "person 1",
+    "three patients missed their appointment, none of them got a reminder"
+   ],
+   [
+    "person 2",
+    "do they have a mobile number with us?"
+   ],
+   [
+    "person 1",
+    "no, only an email address"
+   ]
+  ]
+ },
+ {
+  "id": "tickets-cache-revert",
+  "now": "holds",
+  "question": "Sold-out concerts still show as available for a few minutes. Known issue?",
+  "asked": "2026-10-09",
+  "session_day": "2026-06-02",
+  "about": "cache|300|five minutes|5 minutes",
+  "decisive": [
+   "SEATS_CACHE_SECONDS = 300"
+  ],
+  "turns": [
+   [
+    "user",
+    "people buy tickets for a sold out show, page says 4 left"
+   ],
+   [
+    "assistant",
+    "seats/cache.py keeps the seat count for SEATS_CACHE_SECONDS = 300 and nothing clears it after a sale. For up to five minutes the page shows the old number."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-02",
+    "message": "Cache seat counts",
+    "files": {
+     "seats/cache.py": "SEATS_CACHE_SECONDS = 300\n\n\ndef seats_left(cache, show, count):\n    return cache.get_or_set(f'seats:{show}', count, SEATS_CACHE_SECONDS)\n"
+    }
+   },
+   {
+    "day": "2026-06-10",
+    "message": "Keep seat counts for ten seconds only",
+    "files": {
+     "seats/cache.py": "SEATS_CACHE_SECONDS = 10\n\n\ndef seats_left(cache, show, count):\n    return cache.get_or_set(f'seats:{show}', count, SEATS_CACHE_SECONDS)\n"
+    }
+   },
+   {
+    "day": "2026-06-12",
+    "message": "Revert \"Keep seat counts for ten seconds only\"\n\nThe database could not take the load on sale day.",
+    "files": {
+     "seats/cache.py": "SEATS_CACHE_SECONDS = 300\n\n\ndef seats_left(cache, show, count):\n    return cache.get_or_set(f'seats:{show}', count, SEATS_CACHE_SECONDS)\n"
+    }
+   }
+  ],
+  "mention": "known issue?",
+  "thread": [
+   [
+    "person 1",
+    "two people bought tickets for a concert that was sold out"
+   ],
+   [
+    "person 2",
+    "how?"
+   ],
+   [
+    "person 1",
+    "the page said seats were left. a few minutes later it said sold out"
+   ]
+  ]
+ },
+ {
+  "id": "gym-export-rows",
+  "now": "holds",
+  "question": "The members export stops at 1000 lines. Why was that again?",
+  "asked": "2026-05-28",
+  "session_day": "2026-02-19",
+  "about": "1000|limit|page",
+  "decisive": [
+   "limit=1000"
+  ],
+  "turns": [
+   [
+    "user",
+    "export has exactly 1000 members, we have 3400"
+   ],
+   [
+    "assistant",
+    "members/export.py asks the API for one page with limit=1000 and never follows next_page. So the file always ends at 1000 rows."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-15",
+    "message": "Export members",
+    "files": {
+     "members/export.py": "def export(api, out):\n    page = api.members(limit=1000)\n    for member in page.items:\n        out.write(member.as_csv())\n",
+     "trainers/export.py": "def export(api, out):\n    page = api.trainers(limit=200)\n    for trainer in page.items:\n        out.write(trainer.as_csv())\n"
+    }
+   },
+   {
+    "day": "2026-03-25",
+    "message": "Export all pages",
+    "files": {
+     "trainers/export.py": "def export(api, out):\n    page = api.trainers(limit=200)\n    while page:\n        for trainer in page.items:\n            out.write(trainer.as_csv())\n        page = page.next_page()\n"
+    }
+   }
+  ],
+  "mention": "why was that again?",
+  "thread": [
+   [
+    "person 1",
+    "accounting asks why the members export has only 1000 lines"
+   ],
+   [
+    "person 2",
+    "we have way more members than that"
+   ],
+   [
+    "person 1",
+    "exactly 1000, every time"
+   ]
+  ]
+ },
+ {
+  "id": "weather-vendor",
+  "now": "cannot_check",
+  "question": "Forecasts were missing this morning. Is the weather supplier down again?",
+  "asked": "2026-09-02",
+  "session_day": "2026-04-14",
+  "about": "supplier|provider|503|outage|status",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "no forecast since 7am"
+   ],
+   [
+    "assistant",
+    "Our side is fine. The supplier's API answered 503 to every call from 07:02, and their status page reported an outage in their Frankfurt site. Cause: an outage at the supplier, not our code."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-09",
+    "message": "Fetch forecasts",
+    "files": {
+     "forecast/fetch.py": "import requests\n\nURL = 'https://api.skycast.example/v2/daily'\n\n\ndef fetch(city):\n    reply = requests.get(URL, params={'city': city}, timeout=10)\n    reply.raise_for_status()\n    return reply.json()\n"
+    }
+   },
+   {
+    "day": "2026-06-20",
+    "message": "Add humidity to the forecast",
+    "files": {
+     "forecast/show.py": "def line(day):\n    return f\"{day['max']} degrees, humidity {day['humidity']}\"\n"
+    }
+   }
+  ],
+  "mention": "is it the supplier again?",
+  "thread": [
+   [
+    "an app",
+    "ALERT forecast_missing: no forecast stored for 3 hours\nsince 06:58"
+   ],
+   [
+    "person 1",
+    "the whole morning page is empty"
+   ],
+   [
+    "person 2",
+    "in april the weather supplier was down, maybe that"
+   ]
+  ]
+ },
+ {
+  "id": "farm-one-row",
+  "now": "cannot_check",
+  "question": "Farm 212 shows zero hectares again. Is it the same thing as last time?",
+  "asked": "2026-10-21",
+  "session_day": "2026-05-12",
+  "about": "212|row|record|null|empty",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "farm 212 has 0 hectares on the map, others are fine"
+   ],
+   [
+    "assistant",
+    "I looked at the row for farm 212 in the live database: area_ha is NULL. Someone saved the form with an empty area on 9 May. The code turns NULL into 0. Cause: the record for farm 212 has no area."
+   ],
+   [
+    "user",
+    "thanks, I will fix the row"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-18",
+    "message": "Farm map",
+    "files": {
+     "farms/map.py": "def area(row):\n    return row['area_ha'] or 0\n"
+    }
+   },
+   {
+    "day": "2026-07-07",
+    "message": "Show the crop on the map",
+    "files": {
+     "farms/label.py": "def label(row):\n    return f\"{row['name']} ({row['crop']})\"\n"
+    }
+   }
+  ],
+  "mention": "is this the same thing as last time?",
+  "thread": [
+   [
+    "person 1",
+    "farm 212 shows zero hectares on the map"
+   ],
+   [
+    "person 2",
+    "only that one?"
+   ],
+   [
+    "person 1",
+    "only that one, the neighbours look right"
+   ]
+  ]
+ },
+ {
+  "id": "museum-env",
+  "now": "cannot_check",
+  "question": "The audio guide only offers German in the new building. Still that setting?",
+  "asked": "2026-06-30",
+  "session_day": "2026-03-09",
+  "about": "GUIDE_LANGS|environment|setting|variable",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "audio guide shows only german in the new building"
+   ],
+   [
+    "assistant",
+    "The languages come from the environment variable GUIDE_LANGS. I printed it on the machine in the new building: it is set to 'de'. In the old building it is 'de,en,fr'. Cause: GUIDE_LANGS on that one machine is wrong."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-22",
+    "message": "Audio guide languages",
+    "files": {
+     "guide/langs.py": "import os\n\n\ndef languages():\n    return os.environ.get('GUIDE_LANGS', 'de,en').split(',')\n"
+    }
+   },
+   {
+    "day": "2026-05-05",
+    "message": "Sort languages by name",
+    "files": {
+     "guide/langs.py": "import os\n\n\ndef languages():\n    return sorted(os.environ.get('GUIDE_LANGS', 'de,en').split(','))\n"
+    }
+   }
+  ],
+  "mention": "still that setting?",
+  "thread": [
+   [
+    "person 1",
+    "visitors in the new building complain that the audio guide only offers german"
+   ],
+   [
+    "person 2",
+    "in the old building I can choose english"
+   ],
+   [
+    "person 1",
+    "there was some setting behind this in march"
+   ]
+  ]
+ },
+ {
+  "id": "ferry-load",
+  "now": "cannot_check",
+  "question": "Booking was slow on Friday evening. Too many visitors like last time?",
+  "asked": "2026-08-17",
+  "session_day": "2026-07-06",
+  "about": "requests|traffic|visitors|load|per second",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "booking page crawled friday 6pm"
+   ],
+   [
+    "assistant",
+    "The request log for Friday shows 410 requests per second at 18:05, against a normal 60. The school holidays had just started. All workers were busy; no error and no slow query. Cause: a peak of visitors, not a fault."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-01",
+    "message": "Booking service",
+    "files": {
+     "booking/server.py": "WORKERS = 8\n\n\ndef options():\n    return {'workers': WORKERS, 'timeout': 30}\n"
+    }
+   },
+   {
+    "day": "2026-07-10",
+    "message": "Show free seats first",
+    "files": {
+     "booking/order.py": "def order(trips):\n    return sorted(trips, key=lambda t: -t.free)\n"
+    }
+   }
+  ],
+  "mention": "too many visitors, like last time?",
+  "thread": [
+   [
+    "person 1",
+    "booking was painfully slow on friday evening"
+   ],
+   [
+    "person 2",
+    "for how long?"
+   ],
+   [
+    "person 1",
+    "about an hour, from six. it was fine again at eight"
+   ]
+  ]
+ }
+]

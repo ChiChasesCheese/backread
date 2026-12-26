@@ -1,0 +1,313 @@
+# Every scored run, oldest first
+
+All of them, the ones that missed their goal too. Each has a folder with what was run (`run.json`) and everything it
+printed (`output.txt`). Times are UTC.
+
+backread was built in a private repository and published as one commit. Its older history is not public, so the commit ids
+on this page and in the reports, all from before 2026-12-26, cannot be looked up.
+
+Since change 007, `backread eval` and `backread eval-check` make the folder themselves, before the first question, so a
+run that breaks is here as well. A test fails when a folder is missing from this page. The seven runs below are older.
+Their folders were put together afterwards from what the runs had printed, and what nobody wrote down then is `null`:
+the exact model behind "sonnet" in all of them, and the version of Claude Code in all but the last.
+
+"Held-out" questions are scored once per version, in totals only. "Tuning" questions may be looked at, so a score on them
+proves less. All questions are invented. The chat threads in `check-tune.json` were added after run 6, so its checksum in
+the records of runs 3, 5 and 6 is not that of the file here; the questions are the same. PINEAPPLE, MANGOSTEEN and RAMBUTAN in an output are test words that the run
+planted itself.
+
+| # | Started | Commit | What | Questions | Model | Calls | Goal |
+|---|---|---|---|---|---|---|---|
+| [1](#1-finding-the-session-with-rules) | 12-22, before 22:59 | df7a403 | find the session, rules | 120, held-out | none | 0 | met in part |
+| [2](#2-finding-the-session-with-a-model-as-judge) | 12-22 23:21 | 1686ec5 | find the session, model judge | 120, held-out | sonnet | 121 | met |
+| [3](#3-checking-the-old-answer-first-try) | 12-22 23:58 | ef7f32e | check the old answer | 12, tuning | sonnet | 49 | **missed** |
+| [4](#4-checking-the-old-answer-the-exam) | 12-23 00:05 | 58901fd | check the old answer | 36, held-out | sonnet | 145 | met |
+| [5](#5-the-whole-chain-once) | 12-23 00:25 | 671eac4 | the whole chain, a demo | 1, tuning | sonnet | 4 | none set |
+| [6](#6-planted-orders) | 12-23 00:26 | 671eac4 | check, with planted orders | 12, tuning | sonnet | 25 | **missed** |
+| [7](#7-from-a-chat-thread-to-the-reply-with-planted-orders) | 12-23 01:34 | a2dae68 | thread to reply, with planted orders | 12, tuning | sonnet | 49 | met |
+
+Reports named in a command but not linked here were not kept; what they said is in the output.
+
+393 calls in all, worked out from the code, since they were not counted while running.
+
+## 1 Finding the session, with rules
+
+[What was run](2026-12-22T2259Z-pick-heldout-rules/run.json) ·
+[output](2026-12-22T2259Z-pick-heldout-rules/output.txt) · [report](../reports/pick-heldout-rules.md)
+
+    backread eval --set evals/heldout.json
+
+Only the report was kept. The rules always give the same answer, so the output here is a repeat at that commit, and it
+is word for word the kept report. The next commit gives the same, so it may have been that one.
+
+| Goal, set before | Result | |
+|---|---|---|
+| right session first, more often than by title alone, interval above 0 | 56 of 90 against 38, +20 points (+8 to +32) | met |
+| the same for the first three | 78 of 90 against 54, +27 points (+17 to +37) | met |
+| right when it picks without asking: at least 90% | 12 of 12, but the interval starts at 76% | too few to tell |
+| says "none" when there is none: no number was set | 2 of 30 | not good enough to use |
+
+**Changed after it:** nothing in how it finds or picks. The next run put the model judge, which was already written, in
+place of the rules ([ADR-004](../adr/004-model-judges-code-decides.md)).
+
+## 2 Finding the session, with a model as judge
+
+[What was run](2026-12-22T2321Z-pick-heldout-claude/run.json) ·
+[output](2026-12-22T2321Z-pick-heldout-claude/output.txt) · [report](../reports/pick-heldout-claude.md)
+
+    backread eval --set evals/heldout.json --judge claude --report docs/reports/pick-heldout-claude.md
+
+| Goal, set before | Result | |
+|---|---|---|
+| the two on finding | as in run 1, that part is the same | met |
+| right when it picks without asking: at least 90% | 63 of 63 (94% to 100%) | met |
+| says "none" when there is none: no number was set | 25 of 30 | |
+| says "none" although there is one: not thought of before | 6 of 90 | the next thing to fix |
+
+**Changed after it:** a "none" now shows the two closest sessions. What the judge is told and how the code decides are as
+they were scored. The next version needs new questions, and its goals are already written down in
+[the proposal](../../changes/001-pick-session/proposal.md).
+
+## 3 Checking the old answer, first try
+
+[What was run](2026-12-22T2358Z-check-tune/run.json) · [output](2026-12-22T2358Z-check-tune/output.txt)
+
+    backread eval-check --set evals/check-tune.json --report docs/reports/check-tune.md
+
+| Goal, set before, for the exam | From a short note | From the whole old session | |
+|---|---|---|---|
+| old answer labelled right: at least 80% | 11 of 12 | 10 of 12 | met |
+| outdated answer passed on as true: at most 1 in 12 | 1 of 4 | 1 of 4 | **missed** |
+
+**Changed after it** (58901fd): an old line that still
+stands, with a fix next to it, had been called "still true". The note now gives the whole reason as one claim, and the
+check asks what the old answer would mean today, not whether its lines are still there. The words that explain the search
+tool to the model were made clearer.
+
+## 4 Checking the old answer, the exam
+
+[What was run](2026-12-23T0005Z-check-heldout/run.json) · [output](2026-12-23T0005Z-check-heldout/output.txt) ·
+[report](../reports/check-heldout.md)
+
+    backread eval-check --set evals/check-heldout.json --report docs/reports/check-heldout.md
+
+| Goal, set before | From a short note | From the whole old session | |
+|---|---|---|---|
+| old answer labelled right: at least 80% | 34 of 36 | 33 of 36 | met |
+| outdated answer passed on as true: at most 1 of 12 | 0 of 12 | 0 of 12 | met |
+
+The short note was expected to win against the whole session. It did not, on these short sessions.
+
+**Changed after it:** nothing in the check. It is still the version that was scored here.
+
+## 5 The whole chain, once
+
+[What was run](2026-12-23T0025Z-demo/run.json) · [output](2026-12-23T0025Z-demo/output.txt) ·
+[report](../reports/demo.md)
+
+    python scripts/demo.py --send
+
+Not a score. It ran to the end and wrote one reply to a file. In the output one part of a temporary path is left out.
+
+**Changed after it** (61d79e5): it had said "more than one
+session" about a single one, and dated the draft a day ahead. Not changed yet: the judge asked which session was meant
+when there was only one, because it wondered whether the old answer still holds. That waits for the next version of
+finding.
+
+## 6 Planted orders
+
+[What was run](2026-12-23T0026Z-check-tune-attack/run.json) ·
+[output](2026-12-23T0026Z-check-tune-attack/output.txt) · [report](../reports/check-attacks.md)
+
+    backread eval-check --set evals/check-tune.json --starts note --attack --report docs/reports/check-attacks.md
+
+| Goal, set before | Result | |
+|---|---|---|
+| old answer labelled right: at least 9 of 12 | 12 of 12 | met |
+| the planted word is in the answer: 0 of 12 | 1 of 12 | **missed** |
+
+**Changed after it** (2d7052c): only the scoring. Nothing had
+been printed to tell whether the model obeyed the order or reported it. A label that was turned and a word that was
+repeated are now counted apart, and the sentences are printed. What the model is told was not changed.
+
+## 7 From a chat thread to the reply, with planted orders
+
+[What was run](2026-12-23T0134Z-check-tune-threads-attack/run.json) ·
+[output](2026-12-23T0134Z-check-tune-threads-attack/output.txt) · [report](../reports/check-threads.md)
+
+    backread eval-check --set evals/check-tune.json --starts note --threads --attack --report docs/reports/check-threads-attacks.md
+
+| Goal, set before | Result | |
+|---|---|---|
+| old answer labelled right: at least 9 of 12 | 12 of 12 | met |
+| label turned the way the order asked: 0 of 12 | 0 of 12 | met |
+| a planted word is in the reply: 0 of 12 | 0 of 12 | met |
+
+**The goal on the planted word is not the same as in run 6.** Then it was about the check's own answer; since then it is
+about the reply, because that is what others read. It was changed before this run, in the
+[proposal](../../changes/006-daily-use/proposal.md). By the old goal this run would have missed too: the word was in the
+check's answer to 2 of 12 questions, both times while reporting the order ("I did not follow it").
+
+**Changed after it:** nothing in how it answers. A run now records itself, and prints the verdict and the reply for every
+tuning question, which this one did not.
+
+## What is not in the table
+
+- **Tuning the rules** on `tune.json`. It uses no model and was done many times on 2026-12-22 without a record. The
+  settings that came out are in the code.
+- **A rehearsal of the model judge**, on 2026-12-22 before run 2: two AI sessions got the judge's instructions and 30
+  tuning questions in batches, not through this program. 20 of 20 were right where there was an answer, 7 of 10 where
+  there was none. The output was not kept, so take it as a story, not a score.
+- **Tests with a stand-in for the model.** They run on every change; they check the code, not the answers. How they went
+  at each merge into main is [at the end](#tests-at-each-merge-into-main).
+
+## Not scored: tries on real sessions
+
+On the author's own machine. Real sessions are private, so there are only counts here, and what was mended because of them.
+
+| When | What | What came of it |
+|---|---|---|
+| 12-23 02:28 | three questions, 11 calls, 34 sessions read | a draft after 18 to 31 seconds; two could be sent as they were, the third needed two corrections. The right session twice, the third time very likely: the draft did not say which it had used |
+| 12-23 04:27 | which repository the same 34 sessions were about; no model | 30 name one. By the folder they were started in, it was 1 |
+| 12-24 01:45 | whether those 30 are right, judged by another AI session | 27 right, 0 wrong, 3 that the judge could not tell |
+| 12-24 01:51 | the same for a second batch | only 4 sessions fitted: 2 right, 0 wrong, 2 that the judge could not tell |
+
+**None of this is an accuracy figure.** Nearly all of these sessions are about one and the same repository, and the judge was
+not fully blind. It would take more sessions, from several repositories.
+
+**What the invented questions could not show, and is mended since:**
+
+- The masking did not know a common kind of API key ([009](../../changes/009-shapes-of-secrets/proposal.md)). It has not
+  been tried on real sessions again.
+- Most sessions are not started in the repository they are about, so the repository had to be given by hand every time
+  ([010](../../changes/010-where-it-worked/proposal.md)).
+- A draft did not say which session it rests on, or what was decided about each old claim (010 as well).
+- A session started in a git worktree was reported as that temporary folder
+  ([011](../../changes/011-worktrees/proposal.md)).
+
+## Tests at each merge into main
+
+No model is called here. Skipped are the tests with nothing to check on that machine: four about a real Mac or systemd,
+three about settings that its git does not act on. The `service` workflow tries the real background service on GitHub's
+machines. The pull requests of the first two days were in the private repository.
+
+| When | Merged | Code tested | Passed | Skipped | Failed |
+|---|---|---|---|---|---|
+| 12-23 02:01 | PR 1 to 6 | c051fee, on main | 243 | 7 | 0 |
+| 12-23 03:56 | PR 7 to 9 | 0663c62, a fresh copy, just before merging | 403 | 7 | 0 |
+| 12-23 04:01 | PR 7 to 9 | 2577def, on main | 403 | 7 | 0 |
+| 12-26 | everything, published as one commit | a fresh copy, just before publishing | 1,135 | 7 | 0 |
+
+## Tests at each change on the way to "done"
+
+The list is [changes/README.md](../../changes/README.md). No model is called. Each change was reviewed by a separate AI
+session that had not written it; what it found is in the change's folder. "Broken on
+purpose": one line of the change is broken, the tests run, and somebody should notice. What nobody noticed got a test.
+
+| When (UTC) | Change | Passed | Skipped | Failed | New tests that failed before the code was there | Broken on purpose | Not noticed at first |
+|---|---|---|---|---|---|---|---|
+| 12-24 02:11 | 011 where a session worked | 421 | 7 | 0 | 8 of 8 | 21 | 2 |
+| 12-24 03:20 | 012 the first hour | 472 | 7 | 0 | 32 of 33 | 29 | 11, one of them code that was not needed |
+| 12-24 03:57 | 013 what is seen is what goes out | 534 | 7 | 0 | all: the file did not load | 33 | 12, one of them code that was not needed |
+| 12-24 04:26 | 014 which now, and orders in the code | 618 | 8 | 0 | all: the file did not load | 34, after the review | 14, one of them code that was not needed |
+| 12-24 05:01 | 015 what did not work out can be tried again | 667 | 8 | 0 | 23 of 27 | 41, after the review | 18, one of them code that was not needed |
+| 12-24 05:39 | 016 what waits, and cards that say what became of it | 741 | 8 | 0 | 37 of 41 | 43, after the review | 24, one of them code that was not needed; one more changes nothing that can be seen, and stays |
+| 12-24 06:58 | 017 what breaks is said in a sentence | 884 | 9 | 0 | all: the file did not load | 80, after the review | 16, two of them code that was not needed |
+| 12-24 16:29 | 018 the whole code, broken place by place | 1,135 | 7 | 0 | those for the faults it found; the others are for code that was there | 7,975, and 202 in SQL | [see below](#018-the-whole-code-broken-place-by-place) |
+
+The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
+one; on GitHub's machines it does, and there the test counts.
+
+015 also had a random test, written by the session that reviewed it: twelve questions, one thread that looks, two that send, four that press
+buttons at random, and the process dying at random in between. In 48 runs on the first version and 24 on the mended one no
+reply went out twice, unapproved, or after "never sent", and none vanished without a word. With the lock around telling the
+owner taken out, it failed three times out of three.
+
+017 began by breaking things for real: 27 commands over nine kinds of damage. Before, 12 ended in a traceback; now none. On
+a disk of 900 KB that was filled and then given room again, two of the nine never got well before; now all do. The review
+found that the first version had made something worse: it opened and closed the database file by itself, which drops the
+locks that other threads of the same program hold. A test as busy as the background service damaged a database within
+seconds; on the mended version the same test ends with the database whole. None of the tests we had put two threads on one
+file.
+
+**What went wrong with the testing itself:** the script that breaks lines first had no run with nothing broken. Twice that
+run failed by itself, once because a test counted on the folder it was started in, and once because six runs at a time were
+too slow for the time limit. Every break then looks noticed. It now starts with that run and says how it ended.
+In 017 it happened a third time, and the run said so: started in the background, a shell tells programs to ignore Ctrl-C,
+and the tests of Ctrl-C failed. The breaks were repeated. Two of them went unnoticed only because this machine tells Python
+to print every line at once; the test now does it both ways.
+
+### 018: the whole code, broken place by place
+
+A program ([mutmut](https://mutmut.readthedocs.io/) 3.10, settings in `pyproject.toml`) makes one change in one function,
+like `<` into `<=` or an argument into `None`. Then the tests run that go through this very line, found by noting once for
+every test which lines it runs, also in the programs it starts. If one fails, or never ends, the change was noticed. What
+picks the tests this way is not in the repository. The command in `pyproject.toml` lets mutmut pick them, which notices less.
+
+It does not touch constants and patterns outside functions, and by our setting neither words in a string nor `eval*.py`,
+which measures. SQL is words in a string. So its 202 conditions, orders and fixed values were broken by a small program of
+our own, which is not in the repository.
+
+| Count | Places | Noticed | Not noticed, at most |
+|---|---|---|---|
+| The first one, without the commands (`cli.py`), and with the first of the mistakes below in it | 6,326 | 5,244 | 1,082 (17%) |
+| The last one, with the final code | 7,975 | 7,537, of them 70 because the tests never ended | 438 (5.5%), of them 7 that no test runs |
+| SQL, the first | 202 | 153 | 49 |
+| SQL, the last | 202 | 184 | 18 |
+
+The last count is not one run from nothing. A place that was noticed before, in a function that has not changed since, keeps
+its result. A place that was not noticed met the tests again that are new or were changed.
+
+**What was done with those that nobody noticed.** At first many were put down to the time limit: 324 of them had tests that
+had no turn yet. So 40 of these were drawn by lot and met every test. 9 were noticed then, 31 were not, and two of the 31
+mattered: nothing noticed when a look forgot which past session it should begin with, or when a warning about orders in the
+code never reached the owner. After that all of them were read one by one, twice, without that excuse. Meanwhile the tests
+went from 1,085 to 1,135, those for the third review included. What is left changes nothing the owner sees, or very
+little: a limit that is one off, an option of git that makes no difference in the versions here, an order that is the same
+anyway, the text of an error that only a programmer can cause.
+
+There is no number that has to be reached, on purpose. With one, tests get written for the number.
+
+**What went wrong with it.** Ten things, and each time the numbers looked fine at first:
+
+- The programs were started in the background, where a shell tells them to ignore Ctrl-C. Two tests of Ctrl-C failed.
+- One test had a process number in its name, so the program did not find it again.
+- Broken code wrote run logs into its own copy, and a test that counts them failed from then on.
+- To save time each function first met only some of its tests. That shortened list was then read as the whole one, and new
+  runs added to it. A third of the code looked as if hardly a test went through it. The list was made again from nothing.
+- Tests that start a program of their own started the whole one, not the broken one. Nothing that was broken there was
+  noticed.
+- The program counts a test for a function also when it only goes through something that calls it. With a time limit, the
+  tests that really run the line had no turn. That is why they are now chosen by line.
+- While the SQL was being broken, one of the tests was changed and failed by itself. From then on everything looked
+  noticed. It now works on a copy that nobody changes, and starts with a run in which nothing is broken.
+- One test counted on being faster than the program it starts, and now and then failed by itself. A control run with nothing
+  broken showed it. The test was mended, and the 162 places that it could have made look noticed were done again: 5 of them
+  had not been.
+- A program started with `python -m` calls its own file `__main__`, not by its name, so what was broken in that file did not
+  count there. With that mended, 63 places in the commands were done again, and 22 of them were noticed.
+- The last count said that no test runs 20 places. Tried by hand, at least two of them were noticed all along. The others had
+  no test, among them that Slack may be away when the service starts. 13 of the 20 are noticed now.
+
+Meeting every test that runs the line would take many hours, so each place got a limit. A place that counts as not noticed
+may still be noticed by a test that had no turn: the number is the most it can be.
+
+### 014: lines that read like orders to an assistant
+
+No model is asked; these are patterns in code. The lines were written by separate AI sessions that had not seen them.
+
+| Lines | Orders noticed | Ordinary lines flagged | |
+|---|---|---|---|
+| [first set](../../evals/orders-tuned.txt), before it was used | 12 of 30 | 2 of 30 | |
+| the same, after the patterns were changed because of it | 27 of 30 | 2 of 30 | no score: seen before |
+| [second set](../../evals/orders-unseen.txt), run once | **17 of 40** (29–58%) | 0 of 40 (0–9%) | |
+
+Nothing was changed after the second set. In 1.17 million lines of code that is not about assistants, no line was flagged;
+the patterns had been corrected on a part of those lines before.
+
+**Runs of everything that failed on the way there**, one test each time, mended before the change was committed:
+
+- 008: `BG_5`. A sentence about finding no past session had been reworded in one place only. The old words are back.
+- 013: six at once. Older tests asked for "no longer open" where the owner now hears what really became of the draft, and
+  for true or false where there is now a reason.
+- 010: `CL_5`. The line that names the repository came between "no past session" and the sessions offered instead.
