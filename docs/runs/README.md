@@ -196,7 +196,14 @@ machines. The pull requests of the first two days were in the private repository
 | 12-23 02:01 | PR 1 to 6 | c051fee, on main | 243 | 7 | 0 |
 | 12-23 03:56 | PR 7 to 9 | 0663c62, a fresh copy, just before merging | 403 | 7 | 0 |
 | 12-23 04:01 | PR 7 to 9 | 2577def, on main | 403 | 7 | 0 |
-| 12-26 | everything, published as one commit | a fresh copy, just before publishing | 1,135 | 7 | 0 |
+| 12-26 | everything, published as one commit | a fresh copy, just before publishing, on Python 3.13 and on 3.14 | 1,135 | 7 | 0 |
+| 12-26 05:17 | the same | 5c99934, on main, by GitHub on Python 3.14 | 1,137 | 4 | **1** |
+
+That one failure is in a test, not in backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
+hangs up, and counted on the rest not fitting into the pipe. Python 3.14 reads ahead as much as the pipe holds, 64 KB, when
+backread is quicker than the test, and then the rest does fit. With a pause that lets backread be quicker, the old test
+failed 266 times out of 266 on 3.14 and never on 3.13; the test that reads one byte failed on neither. The run on 3.13
+passed, and the one on 3.12 was stopped because of the failure; now each runs to its end.
 
 ## Tests at each change on the way to "done"
 

@@ -311,8 +311,9 @@ def test_whoever_reads_it_may_stop_reading(terminal):
         store.take(f"e{n}", "x" * 90, {"file": "f"}, None)
     words = [sys.executable, "-m", "backread.cli", "waiting"]
     env = os.environ | {"PYTHONPATH": str(Path(cli.__file__).parents[1])}
-    ran = subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-    ran.stdout.readline()
+    pipes = {"stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "bufsize": 0}
+    ran = subprocess.Popen(words, **pipes, env=env)
+    assert ran.stdout.read(1)  # without a buffer: that of Python 3.14 may take so much that the rest fits the pipe
     ran.stdout.close()
     assert (ran.stderr.read(), ran.wait(60)) == (b"", 1)
     ran.stderr.close()
