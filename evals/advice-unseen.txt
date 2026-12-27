@@ -1,0 +1,80 @@
+advice	权限那块的默认值要改成只读，否则新同事一进来就能写生产库。
+advice	I think the cleanest fix is to drop the second index on that table and let the composite one do the work.
+fact	The clean target in the Makefile wipes `build/` and `dist/` but leaves the cache alone.
+advice	代码里写死的手机号换成从 `settings.toml` 读，别让它进日志。
+advice	It's safe to drop the `tmp_orders_backup` table, the last read on it was over a year ago.
+fact	start_worker 启动时先检查锁文件，没有就新建一个。
+fact	I couldn't check whether the `cleanup_temp` job is still scheduled, since I don't have access to the scheduler.
+fact	是谁删的这个分支没查到，远端的操作记录只保留三十天。
+advice	顺手把 README 里那段过期的安装说明也去掉吧。
+advice	My suggestion: split billing_helpers.py in two and put the rounding code next to the invoice model.
+fact	训练用的样本去掉了不到五个字的评论，过滤条件写在 `prepare_corpus.py` 第 60 行左右。
+fact	If the lock file is missing, `start_worker` creates a new one and carries on.
+advice	等迁移跑完，就可以 drop 掉 `member_bak` 这张表了。
+advice	Could you shift the column comments from the wiki page into `schema.yml`, so there's only one place to update?
+fact	登录失败五次之后，账号会锁十五分钟。
+fact	The old endpoint was switched off on 14 May and has returned 410 ever since.
+fact	I only read the Python side, so whether the Java worker also renames the output files is still open.
+fact	`archive_invoices` moves finished invoices to cold storage after ninety days and leaves a stub row behind.
+advice	How about moving the fixtures out of `src/` and into `tests/data`, where the other ones live?
+fact	合同扫描件按规定要保存十年，任何人都不允许删除。
+fact	docs/接口说明.md 最后一次更新是六月，补了鉴权那一节的示例。
+fact	`trim_history` doesn't delete anything by default; it only prints what it would remove.
+advice	我觉得这两个配置文件没必要分开，合到 base.yaml 里更好维护。
+fact	`pricing_view` joins four tables and filters out test accounts.
+advice	`build_index()` 里的 sleep 没有意义，去掉吧，能快一半。
+fact	calc_fee 有两个同名实现，入口用的是 `fees/core.rb` 里的那个。
+advice	Honestly, the whole `experiments/` directory could be wiped and no one would notice.
+advice	What I'd do is comment out the alert rule today and get rid of it for good next sprint if nobody complains.
+fact	`dedupe_rows` 按邮箱去重，重复的行写进 `dup_rows`，并不会丢掉。
+advice	两个机器人都在群里发同样的日报，关掉其中一个即可。
+fact	The test suite takes about nine minutes on the small runners.
+advice	Replace the hard-coded bucket name with the `STORAGE_ROOT` variable, that way the staging job stops writing into prod.
+fact	`clean_logs.py` 每天凌晨三点会删掉七天前的日志，是磁盘告警之后加的。
+advice	I'd rename utils2.py to something like date_windows.py, because right now nobody can tell what it holds.
+advice	配置里的超时时间需要从 10 秒改到 60 秒。
+advice	Once the backfill is finished, overwrite `seeds/regions.csv` with the version Tovi attached to the ticket.
+fact	Every deploy overwrites `manifest.lock`, so local edits to that file don't survive.
+advice	`scripts/old_sync.sh` 已经没人调了，直接删掉就行。
+fact	`pricing_view` 关联了四张表，并且过滤了测试账号。
+advice	第 40 行到 88 行都是死代码，整段拿掉就好，不影响任何功能。
+advice	这个开关可以关了，灰度上个月就结束了。
+fact	`fetch_quote` 在五月改名为 `get_quote`，调用方当时也一起改了。
+fact	`stock_final/` 下面的盘点结果一律不能删，月底财务要拿去对账。
+advice	The `legacy/` folder should be moved under `archive/` so people stop importing from it by accident.
+fact	`rate_gate.go` 里限流那段是若岚去掉的，提交说明里没写原因。
+fact	Nothing in this repository removes old snapshots; retention is handled by the storage bucket itself.
+fact	When a row has no currency, `normalize_amount` replaces it with the account's home currency.
+fact	订单表按下单日期分区，每天大概新增三十万行。
+advice	错误码现在写了两处，以 `errors.yml` 为准，另一处删除。
+fact	There are two functions called `resolve_path`, and only the one in `fs_utils.py` is exported.
+fact	That table can't be dropped by anyone outside the platform group, the grants don't allow it.
+advice	Set the cache option to false in the dev profile and you won't hit this again.
+fact	线上库的 drop 权限只有平台组有，其他人执行会直接被拒。
+fact	Turning the flag off has had no effect since version 3.2, because the check itself was taken out back then.
+advice	notebooks/ 里一半是一次性的分析，干脆整体归档到另一个仓库算了。
+advice	先把 cron 里的 refresh_cache 停掉，再改表结构，不然会写进脏数据。
+advice	`.env.sample` 里还留着旧的域名，麻烦更新成新的。
+fact	It was Brannock who removed the rate limiter, and the commit message only says "not needed".
+fact	orders_daily is partitioned by ship date, not by order date.
+advice	You can remove the `parse_ledger_v1` helper once Marlo's branch lands.
+advice	Go ahead and delete `scripts/old_ingest.sh`, nothing in the pipeline calls it anymore.
+fact	手机端切换语言时会清空本地缓存，下次打开再重新下载词条。
+advice	Might be worth getting rid of the retry wrapper in fetch_rates, since the client library retries on its own now.
+fact	注释里写着“待清理”，但提交记录里看不出后来有没有人处理过。
+fact	旧的报表服务去年九月就下线了，现在访问只会看到一个跳转页。
+advice	`docs/旧版接口.md` 挪到 `docs/archive/` 下面就好，链接我看过了，没人引用。
+advice	可以考虑拆掉 `common.js`，把金额相关的部分放到 `money.js` 里。
+fact	`reset_demo.sh` 只清理演示账号的数据，不会碰真实客户。
+fact	I found no commit that deletes `seeds/holidays.csv`, so I can't say when it disappeared.
+fact	The nightly job truncates stg_events and reloads it from scratch, which explains the gap around midnight.
+fact	翻译文件最早放在 web/i18n，去年冬天挪到了单独的仓库。
+advice	Better to turn the dedupe step off for now and bring it back after the release.
+advice	变量名 `flag1` 最好换一个，比如 `is_settled`，看代码的人会轻松很多。
+advice	If the tests still pass without it, then just take out the `sleep(5)` call in `test_queue_drain`.
+advice	Both READMEs say nearly the same thing; folding docs/setup.md into the top-level one would save everyone some confusion.
+advice	Swap `requests_old` for the shared `http_client` module, the interface is the same apart from the timeout argument.
+fact	The last edit to CONTRIBUTING.md was in June, when Sable replaced the section on code owners.
+advice	我会把 `handler2.go` 改名成 `refund_handler.go`，现在这名字谁看了都懵。
+advice	There's no reason to keep the feature branch around, so prune it after the merge.
+advice	样例图片放在 `src/` 里不合适，移到 `assets/samples` 吧。

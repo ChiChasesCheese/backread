@@ -13,7 +13,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
@@ -191,9 +191,7 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
 
 def _named(repo: Repo, pattern: str, glob: str) -> str:
     """The files whose names have these words. Nothing in a file has to say what the file is called."""
-    where = ["--", glob] if glob else []  # compared with nothing at all, so that git itself reads the glob
-    out = repo.git("diff-tree", "-r", "-z", "--name-only", "--no-renames", _NOTHING, repo.commit, *where)
-    found = named(out.split("\0")[:-1], pattern)
+    found = named(paths(repo, glob), pattern)
     if not len(found):
         return ""
     if len(found) <= MAX_NAMES:
@@ -256,6 +254,32 @@ def _left_out(where: list[Place], hits: dict[str, list[int]], given: Collection[
         inside, files = sum(len(hits[path]) for path in place.files), len(place.files)
         told.append(f"{_one_line(place.name)}: {inside} in {files} file{'s' * (files > 1)}")
     return "\n".join([*told, "To see more, search for more words, or give one of these as glob."])
+
+
+def paths(repo: Repo, glob: str = "") -> list[str]:
+    """Every file at this commit. Compared with nothing at all, so that git itself reads the glob."""
+    where = ["--", glob] if glob else []
+    out = repo.git("diff-tree", "-r", "-z", "--name-only", "--no-renames", _NOTHING, repo.commit, *where)
+    return out.split("\0")[:-1]
+
+
+def length(repo: Repo, path: str) -> int | None:
+    """How many lines a file has, or None when it is not text."""
+    lines = _blob(repo, path)
+    return None if lines is None else len(lines) - (lines[-1] == "")
+
+
+def stands(repo: Repo, patterns: Iterable[str], without: str = "") -> list[str]:
+    """The files that have one of these, each with its first such line. `without`: a file or folder to pass over."""
+    either = [part for pattern in patterns for part in ("-e", pattern)]
+    where = ["--", ".", f":(exclude,top,literal){without}"] if without else []
+    found = repo.git(
+        "grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", *either, repo.commit, *where, fine=(0, 1)
+    )
+    first: dict[str, str] = {}
+    for name, number in _HIT.findall(found):
+        first.setdefault(name.split(":", 1)[1], number)
+    return [f"{path}:{number}" for path, number in first.items()]
 
 
 def still_named(repo: Repo, path: str) -> bool:

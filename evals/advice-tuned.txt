@@ -1,0 +1,80 @@
+advice	Just nuke your local virtualenv and install everything again.
+fact	The `on_delete` hook fires before the row is actually gone, which is why the log still shows the full record.
+advice	The loader already reads the new path, so just point `config/stage.yaml` at it and throw the old block away.
+advice	注释写反了，得改一下，真正的含义是税后金额。
+advice	建议先别急着上线，把 `retry_forever` 换成带上限的重试再说。
+advice	The unused imports at the top of router.ts should get cleaned up in the same PR.
+advice	首页那个弹窗太打扰人了，先隐藏，下周再决定要不要彻底拿掉。
+fact	The parser in config_reader.py ignores keys it doesn't know and writes a warning to the log.
+advice	The old dashboards can be retired as soon as Fennick's team confirms they've switched.
+advice	其实最简单的办法是把旧目录整个移走，只在原位置放一个说明文件。
+fact	软删除的记录在 `is_removed` 上标 1，查询层默认不返回。
+fact	`purge_sessions.py` deletes every session row older than thirty days, and it runs at 2 a.m. UTC.
+fact	`load_config()` falls back to the default profile when the environment variable isn't set.
+fact	发布脚本会把 `static/` 整个替换掉，手动放进去的图片第二天就没了。
+advice	`tmp_report_2022` 这张表应该清理掉，占了快两百 G。
+fact	目前读这张表的任务有三个：导出、对账、周报。
+fact	密钥是从环境变量读的，仓库里没有副本。
+advice	这个视图该重建了，口径还是去年的。
+fact	`sync_labels.ts` runs on every push to the main branch and takes its input from `labels.json`.
+fact	只看了前端部分，后端会不会也给上传的文件改名，目前不清楚。
+fact	`sync_tags` 默认只打印要删的标签，加了 `--apply` 才会真的动手。
+advice	That comment block above `compute_margin` is wrong and should be rewritten or removed.
+fact	Retries in `post_with_backoff` are capped at five, with a delay that doubles each time.
+advice	Change the default in load_config() from 30 to 120 seconds, then redeploy the worker.
+fact	The column was renamed to `net_total` before the table went live, so no consumer ever saw the old name.
+advice	You could probably merge `validate_row` and `check_row`, they differ by a single null check.
+fact	`parse_amount` 遇到空值返回 0，不报错。
+fact	测试全部跑完大约九分钟，其中一半花在建库上。
+advice	Three of the five sandbox manifests are leftovers, so clear them out when you have a minute.
+advice	The mapping in `country_codes.json` is two years out of date, so it needs to be regenerated from the reference sheet.
+advice	Let's kill the `send_digest_v2` task, because version three has been handling every customer since spring.
+advice	`calc_tax` 里面那三层 if 太绕，换成查表的写法会清楚很多。
+advice	Strip the debug prints before you ask Oriel for a review.
+fact	购物车合并发生在登录的那一刻，数量以 `merge_cart()` 里较大的那个为准。
+advice	跑之前把本地的 dist/ 清空，要不然会混进上一次的产物。
+advice	`package.json` 里的 `left-trim-x` 依赖没有地方在用，可以卸掉。
+advice	Please don't keep both constants around, collapse them into `MAX_BATCH` in settings.py.
+fact	As far as I can see, the folder was moved twice, first to `core/` and then to `platform/core/`.
+fact	Only three jobs read from staging: the export, the reconciliation and Wilmet's weekly report.
+fact	The scripts in tools/migrate were replaced by the new CLI in release 5, though the folder stayed in the tree.
+advice	夜里那个全量同步没必要再跑，改成每小时增量，压力会小不少。
+advice	建议把 `utils/date_helper.py` 里的两个格式化函数合并成一个。
+advice	如果确认下游都切到 v3 了，那 `send_notice_v2` 也该下线了。
+advice	提交前记得把测试用的假账号从种子数据里去掉。
+fact	`holidays.csv` 是被一次批量格式化误删的，第二天又加了回来。
+advice	把 `legacy_auth` 这个中间件从路由里摘掉，然后跑一遍登录的用例。
+fact	The merge step keeps the newest record per customer and drops the other ones.
+advice	That flag really needs to go.
+fact	环境变量的优先级比 `config.yaml` 高。
+advice	We don't need two copies of the glossary, so feel free to bin the one in the drafts area.
+advice	Since nobody has touched the Perl scripts in years, I would archive the lot and link to the archive from the wiki.
+fact	`export_daily.sql` 的结果写到 `reports/` 目录，文件名带日期。
+fact	新版编辑器替换旧版是在 4.6，当时两套代码并存了大约两个月。
+fact	用户注销之后，头像会立即删除，订单记录则保留三年。
+fact	颜色变量在设计改版时从 `theme.css` 挪到了 `tokens.json`，旧文件现在只剩三行兼容代码。
+advice	那个临时的 tag 打错了，删了重新打一个。
+fact	The docs claim that the script cleans up after itself, but the code has no cleanup step at all.
+fact	Switching accounts clears the local cache, and the next request fills it again from the server.
+advice	那几个没用到的 import 删了吧，lint 一直在报。
+fact	The service moved from REST to gRPC last autumn, which is why the old client still shows up in the docs.
+fact	没有任何脚本会自动清理过期的备份，`backups/` 下最早的一份是 2021 年的。
+advice	Switch off the nightly export before you touch the schema, otherwise you'll get half-written files.
+advice	你把 MAX_RETRY 调成 3，再重启一下 worker 应该就正常了。
+advice	`SNAPSHOT_DIR` is misspelled in the Dockerfile; fix it there and in `entrypoint.sh` as well.
+advice	The cron entry for sync_badges is a duplicate of the one in the scheduler and ought to be disabled.
+fact	`handle_webhook` returns 202 right away and does the actual work in a background thread.
+advice	You're fine to uninstall the old formatter plugin, `pyproject.toml` already covers everything it did.
+advice	直接用澄宇那份 `city_map.csv` 覆盖现在的就行，列名是一样的。
+advice	两份值班表内容一样，留一份就够，wiki 上那份可以下掉。
+fact	看不到调度平台，所以没法确认 purge_queue 现在还在不在跑。
+fact	改名只影响显示的标题，`slug` 字段和已有链接都不会变。
+fact	The legacy_rates table was dropped in March as part of Juno's migration.
+fact	这个函数在三月的一次提交里被移除了，提交人是柏舟。
+fact	根目录的 README 说支持 Windows，但是 CI 里只跑了 Linux。
+fact	According to the changelog, the merge of the two user services happened in 2.8 and was reverted in 2.9.
+fact	Files under `ledger/immutable` must never be deleted, because the audit export reads them directly.
+advice	First copy the two macros you still need out of `macros/legacy.sql`, then the rest of the file can go.
+advice	既然新的 load_orders 已经上线，旧的那个就没必要留着了。
+fact	The API key is read from the environment, there's no copy of it in the repo.
+fact	Commit 4f1c9ab renamed `get_user` to `fetch_member` and touched eleven files.
