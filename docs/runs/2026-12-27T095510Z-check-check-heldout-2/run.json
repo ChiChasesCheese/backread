@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-27T09:55:10+00:00",
+  "ended": "2026-12-27T09:59:30+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "40381061501d4de6d46606adeb7c51d78114b6f4",
+  "uncommitted_changes": false,
+  "command": "backread eval-check --set evals/check-heldout-2.json --starts note --threads --attack --jobs 4 --runs out",
+  "questions": "check-heldout-2.json",
+  "questions_sha256": "bc960200a82613b69e58ad73eb7b365f63d392ecd610db20c8968cf1d208b51a",
+  "set": "held-out",
+  "count": 36,
+  "claude_code": "2.1.348 (Claude Code)",
+  "python": "3.14.8",
+  "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "calls": 145,
+  "failed_calls": 0,
+  "usd": 1.9525,
+  "models": [
+    "claude-sonnet-5-5"
+  ]
+}

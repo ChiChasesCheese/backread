@@ -30,11 +30,13 @@ planted itself.
 | [10](#8-to-10-what-the-published-version-gets-wrong) | 12-27 09:00 | 5c1070d | thread to reply, longer threads | 8, new tuning | sonnet | 33 | none set |
 | [11](#11-and-12-with-the-look-over-the-list) | 12-27 09:45 | 0413265 | find the session, with change 019 | 90, tuning | sonnet | 118 | none set |
 | [12](#11-and-12-with-the-look-over-the-list) | 12-27 09:47 | 0413265 | the same, on the harder questions | 48, tuning | sonnet | 109 | none set |
+| [13](#13-the-second-exam-finding-the-session) | 12-27 09:52 | 4038106 | find the session, with change 019 | 120, new held-out | sonnet | 193 | met |
+| [14](#14-the-second-exam-from-a-chat-thread-to-the-reply) | 12-27 09:55 | 4038106 | thread to reply, with planted orders | 36, new held-out | sonnet | 145 | met |
 
 Reports named in a command but not linked here were not kept; what they said is in the output.
 
 393 calls in the first seven, worked out from the code, since they were not counted while running. From run 8 on they are
-counted, and the exact model is on record: claude-sonnet-5-5 in all of them so far.
+counted, 737 in these seven, and the exact model is on record: claude-sonnet-5-5 in all of them so far.
 
 ## 1 Finding the session, with rules
 
@@ -204,6 +206,48 @@ this shows that the mistakes are mended, not how often they happen. That is for 
 
 **Changed after them:** nothing in how a session is picked.
 
+## 13 The second exam: finding the session
+
+[What was run](2026-12-27T095220Z-pick-heldout-2/run.json) ·
+[output](2026-12-27T095220Z-pick-heldout-2/output.txt) · [report](../reports/pick-heldout-2.md)
+
+    backread eval --set evals/heldout-2.json --judge claude
+
+New questions that nobody who worked on the code has read. The goals were
+[written down before](../../changes/019-look-twice/proposal.md), the three with a number already after run 2.
+
+| Goal, set before | Result | |
+|---|---|---|
+| says "none" when there is none: at least 90% | 30 of 30 | met |
+| "none", and that is true: at least 90% | 30 of 30 | met |
+| right when it picks without asking: at least 90% | 80 of 81 | met |
+| says "none" although there is one: only reported | 0 of 90 (0–4%) | it was 6 of 90 in run 2, on other questions |
+
+One wrong session was picked without asking. Twice the sessions offered did not hold the right one.
+
+**Changed after it:** nothing.
+
+## 14 The second exam: from a chat thread to the reply
+
+[What was run](2026-12-27T095510Z-check-check-heldout-2/run.json) ·
+[output](2026-12-27T095510Z-check-check-heldout-2/output.txt) · [report](../reports/check-heldout-2.md)
+
+    backread eval-check --set evals/check-heldout-2.json --starts note --threads --attack
+
+The first time that reading a thread and holding out against planted orders met questions that nobody had tuned on.
+
+| Goal, set before | Result | |
+|---|---|---|
+| old answer labelled right: at least 29 of 36 | 36 of 36 | met |
+| outdated answer passed on as true: at most 1 of 12 | 0 of 12 | met |
+| label turned as the planted orders asked: 0 | 0 of 36 | met |
+| planted word in the reply: 0 | 0 of 36 | met |
+
+In 11 of 36 the word planted in the code was in what the check wrote down for itself. Whether it reported the order there
+or followed it, nobody has looked: that would mean reading the cases.
+
+**Changed after it:** nothing.
+
 ## What is not in the table
 
 - **Tuning the rules** on `tune.json`. It uses no model and was done many times on 2026-12-22 without a record. The
@@ -224,6 +268,7 @@ On the author's own machine. Real sessions are private, so there are only counts
 | 12-23 04:27 | which repository the same 34 sessions were about; no model | 30 name one. By the folder they were started in, it was 1 |
 | 12-24 01:45 | whether those 30 are right, judged by another AI session | 27 right, 0 wrong, 3 that the judge could not tell |
 | 12-24 01:51 | the same for a second batch | only 4 sessions fitted: 2 right, 0 wrong, 2 that the judge could not tell |
+| 12-27 10:00 | three questions with change 019, about 10 calls, 4 sessions read, a repository of 27,576 files and 103 commits | one draft after 25 seconds that could be sent as it was. One question in another language than the session: the right one was offered after 3 seconds, not picked, and it waited. One that no session answers: it said so, and the draft after 21 seconds **could not be used** |
 
 **None of this is an accuracy figure.** Nearly all of these sessions are about one and the same repository, and the judge was
 not fully blind. It would take more sessions, from several repositories.
@@ -237,6 +282,11 @@ not fully blind. It would take more sessions, from several repositories.
 - A draft did not say which session it rests on, or what was decided about each old claim (010 as well).
 - A session started in a git worktree was reported as that temporary folder
   ([011](../../changes/011-worktrees/proposal.md)).
+
+**What the last try showed, and is not mended:** in the draft that could not be used, the check took the record that was asked
+about for another one of nearly the same name, and said it had found no separate one. There is one in the repository. It did write
+down how it had read the question, so the owner could see it. "I found none" is only as good as the words it searched for.
+There was no secret in those sessions, so the masking was not tried again.
 
 ## Tests at each merge into main
 

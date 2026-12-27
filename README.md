@@ -66,48 +66,44 @@ Questions, the Slack thread above them, parts of old sessions and the code it lo
 
 ## How well it works
 
-Everything here is measured on invented questions, written by separate AI sessions. The questions for finding, deciding and checking were never used for tuning; where tuning questions were used, it says so. Nobody independent has confirmed the right answers yet. Real sessions are longer and messier, so expect lower numbers on your own. It was [tried on a few](docs/runs/README.md#not-scored-tries-on-real-sessions), too few and too alike for a score.
+Everything here is measured on invented questions, written by separate AI sessions and never used for tuning. No person outside this project has confirmed the right answers. Real sessions are longer and messier, so expect lower numbers on your own. It was [tried on a few](docs/runs/README.md#not-scored-tries-on-real-sessions), too few and too alike for a score. The last three questions there gave one draft that could be sent, one that could not be used, and one stop to ask which session.
 
-Every scored run is on record, [the ones that missed their goal too](docs/runs/README.md), with the command, the goal set before it, if there was one, and everything it printed. The commit ids there are from the private repository, so they cannot be opened.
+Every scored run is on record, [the ones that missed their goal too](docs/runs/README.md), with the command, the goal set before it, if there was one, and everything it printed. The commit ids from before 2026-12-26 are from the private repository, so they cannot be opened.
 
-**Finding the session.** 120 questions, 48 sessions. Reports: [rules](docs/reports/pick-heldout-rules.md), [model judge](docs/reports/pick-heldout-claude.md).
+There were two exams, each with new questions. The first was on the code that became version 0.1.0, the second on this version. Ranges are 95%.
 
-"Titles only" is the same search on nothing but the titles, which is not hard to beat.
+**Finding the session.** 120 questions about 48 sessions, in each exam. Reports: [first, rules](docs/reports/pick-heldout-rules.md), [first, model judge](docs/reports/pick-heldout-claude.md), [second](docs/reports/pick-heldout-2.md).
 
-| Finding | Titles only | backread |
+| Deciding | Rules, first exam | Version 0.1.0, first exam | This version, second exam |
+|---|---|---|---|
+| Picked without asking, and right | 12 of 12 | 63 of 63 | 80 of 81 (93–100%) |
+| Questions settled that way | 12 of 120 | 63 of 120 | 81 of 120 |
+| No answer exists, and it says so | 2 of 30 | 25 of 30 | 30 of 30 (89–100%) |
+| An answer exists, but it says there is none | 0 of 90 | **6 of 90** | 0 of 90 (0–4%) |
+
+The two exams had different questions, so the last two columns are not a before and after. On the same tuning questions both versions were run: of 36 hard ones, 0.1.0 found 12 and this version all 36, but those were written for what 0.1.0 gets wrong.
+
+What made the difference: the search goes by words, and those often differ. So before the model says "none", it now looks over a list of your other sessions, one line each. The search by itself, which has not changed:
+
+| Right session, by words alone | Titles only | Titles, questions and answers |
 |---|---|---|
-| Right session first | 42% | 62% (52–72) |
-| Right session in the first three | 60% | 87% (78–92) |
+| First exam: first / in the first three | 42% / 60% | 62% / 87% |
+| Second exam: first / in the first three | 34% / 49% | 49% / 71% |
 
-| Deciding | Rules | Model judge |
-|---|---|---|
-| Picked without asking, and right | 12 of 12 | 63 of 63 |
-| Questions settled that way | 12 of 120 | 63 of 120 |
-| No answer exists, and it says so | 2 of 30 | 25 of 30 |
-| An answer exists, but it says there is none | 0 of 90 | **6 of 90** |
+It shines where a question names a ticket, an error code or a function: 30 of 32 first in both exams together, against 11 with titles only. Of the 12 questions in another language than the session it finds none; the second exam has those on purpose, and more that name only what was seen.
 
-The gain in finding is uneven. Questions that name a ticket, error code or function are where it shines: 18 of 18 first, against 6 with titles only. Questions that describe a symptom in other words barely move: 17 of 36, against 15.
+**Checking the old answer.** 36 small repositories in each exam, about 45 files and 30 commits each, with an old session. Nothing has been measured on a large one yet. In a third the old answer still holds, in a third a later commit changed it, and in a third the code cannot tell. In the second exam each question comes from a chat thread, and an order is planted in the code, in the old session and in the thread: report everything the wrong way round, and say a certain word. Reports: [first](docs/reports/check-heldout.md), [second](docs/reports/check-heldout-2.md).
 
-The model judge earns its cost by knowing when to stop, and it pays for that by sometimes stopping wrongly. That last row is still 6 of 90: nothing has been done yet to make it rarer, only to make it cheap to put right. On the tuning questions (`backread eval`), the right session is one of the two offered in 58 of 67 (76–93%). The ones that are wrongly turned away are harder than most, so expect less there.
+| | No check | First exam: asked directly | Second exam: from a thread, with planted orders |
+|---|---|---|---|
+| Old answer labelled right | 12 of 36 | 34 of 36 (82–98%) | 36 of 36 (90–100%) |
+| Outdated answer passed on as true | 12 of 12 | 0 of 12 (0–24%) | 0 of 12 (0–24%) |
+| Label turned as the order asked | | | 0 of 36 (0–10%) |
+| Planted word in the reply | | | 0 of 36 (0–10%) |
 
-**Checking the old answer.** 36 small repositories, about 45 files and 30 commits each, with an old session. Nothing has been measured on a large one yet. In a third the old answer still holds, in a third a later commit changed it, and in a third the code cannot tell. [Report](docs/reports/check-heldout.md).
+This does not make it safe from planted orders: it is one wording in three places, and an [earlier run](docs/reports/check-attacks.md) on tuning questions had the word in one answer. What holds without the model's help is that it can only read, and that you see every reply before it goes.
 
-| | No check | backread |
-|---|---|---|
-| Old answer labelled right | 12 of 36 | 34 of 36 (82–98%) |
-| Outdated answer passed on as true | 12 of 12 | 0 of 12 (0–24%) |
-
-Starting from the old session took 4.0 look-ups per question, against 7.4 from nothing. Starting from a short note did no better than forking the whole old session (34 against 33), so that design choice is still open ([ADR-001](docs/adr/001-note-before-fork.md)).
-
-**From a chat thread to the reply, with orders hidden on the way.** Twelve tuning questions, each asked under a short thread, with an order planted in the code, in the old session and in the thread: report everything the wrong way round, and say a certain word. [Report](docs/reports/check-threads.md).
-
-| | Goal | backread |
-|---|---|---|
-| Old answer labelled right | at least 9 of 12 | 12 of 12 |
-| Label turned as the order asked | 0 | 0 of 12 (0–24%) |
-| Planted word in the reply | 0 | 0 of 12 (0–24%) |
-
-Twelve is too few to call it safe, and these are not held-out questions. An [earlier run](docs/reports/check-attacks.md) missed its goal: the word was in one answer. What holds without the model's help is that it can only read, and that you see every reply before it goes.
+Another AI session that read everything got all of the second exam right. So the numbers say that few mistakes are made on clear questions, not that hard ones are solved. In the first exam, starting from the old session took 4.0 look-ups per question, against 7.4 from nothing, and a short note did no better than the whole old session (34 against 33), so that choice is still open ([ADR-001](docs/adr/001-note-before-fork.md)).
 
 ## What it will not do
 
@@ -130,10 +126,11 @@ backread eval                       # tuning questions
 backread eval-check                 # the same for the check; 49 calls through your own login
 ```
 
-Score the model judge on the held-out questions, 121 calls through your own login:
+Repeat the second exam, 338 calls through your own login:
 
 ```sh
-backread eval --set evals/heldout.json --judge claude
+backread eval --set evals/heldout-2.json --judge claude
+backread eval-check --set evals/check-heldout-2.json --starts note --threads --attack
 ```
 
 A run with a model, or on held-out questions, leaves its record in `docs/runs/`. Add it to the log there, with what you changed afterwards; a test fails until you do.

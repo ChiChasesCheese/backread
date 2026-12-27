@@ -16,7 +16,8 @@ Everything here is invented: the people, the systems and the code.
 
 The held-out files were written by separate AI sessions, which got the format and an example set but no results.
 Reports on them show totals only, and so do the [records of the runs](../docs/runs/README.md). Knowing which question failed would turn them into a second tuning set.
-Now that they are public, with their answers, the next version needs new ones.
+Now that they are public, with their answers, the next version needs new ones. Both pairs have been used once: the first on
+2026-12-22, the second on 2026-12-27.
 
 **Are the answers right?** No person independent of this project has confirmed any of them. For the second pair, another AI session answered
 everything without seeing the key, and compared afterwards: 120 of 120 and 36 of 36 the same. It may share habits with
