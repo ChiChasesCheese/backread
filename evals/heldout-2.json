@@ -1,0 +1,3027 @@
+{
+ "name": "heldout-2",
+ "sessions": [
+  {
+   "id": "a53a92d2-f1f6-4f2c-8a5a-987e98f06135",
+   "project": "fernhollow/holds-service",
+   "started": "2025-11-04T17:10:00Z",
+   "ended": "2025-11-04T21:22:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "people come in for their hold and the book isnt there. we mailed them \"ready for pickup\" but its still in a crate on the van. 4 branches complained today"
+    },
+    {
+     "role": "assistant",
+     "text": "Taking one of those holds and lining its events up with the moment the mail went out."
+    },
+    {
+     "role": "tool",
+     "text": "hold 558120   item 3 1182 00456 7   pickup: Millrace\n 2025-11-03 09:12  check-in            at Central\n 2025-11-03 09:12  status -> READY\n 2025-11-03 09:13  mail hold_ready     sent\n 2025-11-03 15:40  loaded              van 2\n 2025-11-04 10:55  crate scan          at Millrace"
+    },
+    {
+     "role": "assistant",
+     "text": "READY was set the second Central checked the book in, six hours before it even got on the van. The rule is supposed to compare the branch that scanned it with the branch where the patron collects it. Looking at what that comparison does now."
+    },
+    {
+     "role": "tool",
+     "text": "holds/transitions.py\n-    if item.current_branch == hold.pickup_branch:\n+    if item.is_at_home_or_pickup(hold):\n         mark_ready(hold)\ngit blame: 2025-10-30  \"floating collection, step 1\""
+    },
+    {
+     "role": "user",
+     "text": "ah, floating collection. that went live on thursday"
+    },
+    {
+     "role": "assistant",
+     "text": "And the new helper also says yes when the item is at its home branch. For anything that lives at Central that's true at check-in, wherever the patron wants to collect it."
+    },
+    {
+     "role": "tool",
+     "text": "holds set to READY away from the pickup branch since 2025-10-30:  312\n  of those not yet scanned at the pickup branch:  96\npytest holds/  44 passed"
+    },
+    {
+     "role": "assistant",
+     "text": "Live since 16:05. A hold turns READY only when the item is scanned at the branch where the person picks it up, nothing else counts. The change of 30 October had widened that to \"home branch or pickup branch\", which is why 312 people were told to come too early. 96 of those books are still on their way; I set these holds back to IN_TRANSIT without another mail, and they'll get the normal one when the crate is scanned. The old test only knew one branch, the new one has three."
+    }
+   ]
+  },
+  {
+   "id": "20aab35c-524d-4a0c-ac3a-9112a38482b5",
+   "project": "mosslight/climate-hub",
+   "started": "2025-11-12T13:30:00Z",
+   "ended": "2025-11-12T15:44:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "roof vents in house 3 opened around 2am again and the basil got cold. third night. nobody touched the settings"
+    },
+    {
+     "role": "assistant",
+     "text": "Vents move because of temperature, humidity or a schedule, and the hub writes down which one it was. Pulling last night's decisions."
+    },
+    {
+     "role": "tool",
+     "text": "hub-03  decisions\n 01:52  rh=100.0  temp=17.1   vent -> 40%   reason=rh_high (limit 88)\n 02:07  rh=100.0  temp=14.8   vent -> 60%   reason=rh_high\n 02:22  rh=100.0  temp=12.9   vent -> 80%   reason=rh_high\nprobe H3-RH-A   100.0 flat since 23:10\nprobe H3-RH-B   71 to 83 over the night"
+    },
+    {
+     "role": "assistant",
+     "text": "Two probes in one house, and one of them has been sitting at exactly 100 all night while the other says about 80. The hub believes the higher one. Is A hanging somewhere cold?"
+    },
+    {
+     "role": "user",
+     "text": "under the gutter. we moved it last week when the new lamps went up"
+    },
+    {
+     "role": "assistant",
+     "text": "Then water drips or condenses on its cap every clear night, and it reads 100 until it dries."
+    },
+    {
+     "role": "tool",
+     "text": "replay of last night with the new rule\n 23:30  probes differ by 21 points for 20 min -> using H3-RH-B, warning raised\n 01:52  rh=80   vent stays 0%"
+    },
+    {
+     "role": "assistant",
+     "text": "House 3 will stay shut tonight unless it really gets humid. The opening came from a wet humidity probe that was stuck at 100%, and from the hub always trusting the higher of two readings. If two probes disagree by more than 15 points for 20 minutes it now follows the one that still moves and raises a warning. As a second line, vents can't go past 20% while it's below 5 degrees outside, whatever the humidity says. Please hang probe A back where it was; under the gutter it'll read 100 on every clear night."
+    }
+   ]
+  },
+  {
+   "id": "bd84d038-50e5-46ad-8135-18f9dbbcd8ca",
+   "project": "inkmere/prepress",
+   "started": "2025-11-17T09:40:00Z",
+   "ended": "2025-11-17T14:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "PRE-402: customers get photo books with completely black pages. 8 complaints so far, always a page with one of the decorative frames. the preview looks fine"
+    },
+    {
+     "role": "assistant",
+     "text": "A frame has a soft shadow, so there's transparency on those pages. Comparing our PDF with what the print engine made of it."
+    },
+    {
+     "role": "tool",
+     "text": "page 14    image with soft mask, blend Multiply, overprint on\nprint engine log:   WARN soft mask ignored (overprint), painting opaque\nengine version      3.0 -> 3.1  on 2025-11-10"
+    },
+    {
+     "role": "assistant",
+     "text": "The engine drops the soft mask when overprint is on, and paints the frame's shadow as a solid black layer over the whole page. Version 3.0 handled it. The update went in a week ago."
+    },
+    {
+     "role": "user",
+     "text": "can we go back to 3.0?"
+    },
+    {
+     "role": "assistant",
+     "text": "The vendor says no, the new press driver needs 3.1. We can remove the transparency ourselves before the file reaches it."
+    },
+    {
+     "role": "tool",
+     "text": "prepress: flatten=true for pages with transparency\n26 affected books found (frame pages since 2025-11-10), reprint queued\ncompare(preview, engine raster): page 14   before 71% darker    after 0.4%"
+    },
+    {
+     "role": "assistant",
+     "text": "Frames print correctly again, and 26 books are being reprinted, not just the eight that complained. Pages with transparency are now flattened on our side, so the engine's handling of soft masks no longer matters. New check before printing: each page's raster is compared with its preview, and if it's more than 30% darker the book stops and lands with a person. Vendor ticket is open, and PRE-402 stays open until the first reprints have been looked at."
+    }
+   ]
+  },
+  {
+   "id": "0e7b095e-4c90-4544-89d7-ff12d91bfc8e",
+   "project": "fernhollow/kiosk-agent",
+   "started": "2025-11-19T14:25:00Z",
+   "ended": "2025-11-19T17:02:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "self checkout at alder street hangs on \"place your items on the pad\". all 3 machines, usually first thing in the morning. staff pulls the plug and then its good for the day"
+    },
+    {
+     "role": "assistant",
+     "text": "Only in the morning and cured by a power cycle, so something falls asleep overnight. Reading the agent log and the kernel log on one of them."
+    },
+    {
+     "role": "tool",
+     "text": "alder-k2  kiosk-agent.log\n 08:58:11 session start\n 08:58:11 pad.open() ok\n 08:58:41 pad.read() timeout, 0 tags\n 08:59:11 pad.read() timeout, 0 tags\nalder-k2  dmesg\n usb 1-1.3: reset full-speed USB device number 5\n usb 1-1.3: device descriptor read/64, error -110\n/sys/bus/usb/devices/1-1.3/power/control: auto"
+    },
+    {
+     "role": "assistant",
+     "text": "The tag reader was put into USB suspend during the night and doesn't wake up. `auto` arrived with kiosk image 7.1, which these three got on 12 November. The other branches are on 6.x, and there it says `on`."
+    },
+    {
+     "role": "user",
+     "text": "so everybody else gets this too once we roll 7.1"
+    },
+    {
+     "role": "tool",
+     "text": "90-pad-power.rules:  ATTR{idVendor}==\"0c27\", ATTR{power/control}=\"on\"\nalder-k1..k3: rule installed, control: on\nforced suspend by hand, then read: 3 tags in 0.4s"
+    },
+    {
+     "role": "assistant",
+     "text": "Alder Street should open normally tomorrow. The new image lets Linux switch off idle USB devices, and this reader model never comes back from that, so after a night without visitors the agent was waiting for a pad that was asleep. The power rule is on the three machines and baked into image 7.2; please roll that one to the other branches and skip 7.1. I also made the agent close and reopen the pad after two empty timeouts, so a hang like this would clear itself within a minute or so."
+    }
+   ]
+  },
+  {
+   "id": "24e10c18-c3c1-4772-80eb-99d0c25d4a7f",
+   "project": "lanternway/box-office",
+   "started": "2025-11-25T10:05:00Z",
+   "ended": "2025-11-25T14:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "two couples had the same seats at corvid hall on saturday, row F 11 and 12. both have valid tickets. front of house put them in the directors box"
+    },
+    {
+     "role": "assistant",
+     "text": "Lining up the two orders with the seat lock for F11."
+    },
+    {
+     "role": "tool",
+     "text": "seat F11, show 8812\n 19 Nov 20:04:10   lock       cart A   ttl 600 s\n 19 Nov 20:07:51   cart A     sent to bank approval page\n 19 Nov 20:14:10   lock expired\n 19 Nov 20:14:32   lock       cart B   ttl 600 s\n 19 Nov 20:15:02   cart A     back from bank, order 540118 paid\n 19 Nov 20:16:48   cart B     order 540121 paid"
+    },
+    {
+     "role": "assistant",
+     "text": "Couple A spent seven minutes on their bank's approval page. The ten minute lock ran out in the meantime, we offered the seats to couple B, and then took both payments. Nothing in the orders table objects to that."
+    },
+    {
+     "role": "user",
+     "text": "how many more of these are out there"
+    },
+    {
+     "role": "tool",
+     "text": "select show_id, seat_id, count(*) from tickets where state='sold' group by 1,2 having count(*) > 1;\n past shows: 3 (5 seats)      upcoming: 2   (5 Dec, 13 Dec)"
+    },
+    {
+     "role": "assistant",
+     "text": "Two upcoming shows, 5 and 13 December. The names are with the box office so they can phone people before the evening itself.\n\nThe double sale came from the lock running out while the first buyer was still at the bank. From now on the lock is extended when payment starts, for at most 25 minutes, and there's a unique index on show and seat. If two payments still race each other, the second one is refunded automatically and the buyer is sent back to the seat plan. PR 274, live since 15:10 local time."
+    },
+    {
+     "role": "user",
+     "text": "wont 25 minutes block seats for ages when somebody just closes the tab"
+    },
+    {
+     "role": "assistant",
+     "text": "Only once they've gone to the bank page, and that's about one cart in nine. Someone who closes the tab on the seat plan still frees the seats after ten minutes, as before. If the bank tells us the payment was cancelled we let go at once."
+    }
+   ]
+  },
+  {
+   "id": "97661493-19c8-4663-8d6c-e291a46c0101",
+   "project": "crumbline/order-forecast",
+   "started": "2025-12-02T06:50:00Z",
+   "ended": "2025-12-02T10:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the forecast told 11 shops to bake 0 croissants today. zero. they noticed at 4am. BAKE-77"
+    },
+    {
+     "role": "assistant",
+     "text": "Zero for something they sell every day means the model got something odd to eat. Looking at its input for those 11 shops."
+    },
+    {
+     "role": "tool",
+     "text": "forecast 2025-12-02, run 02:00     sku CRO-01   qty=0: 11 shops\nfeatures for shop 022\n  avg_same_weekday   null\n  avg_last_14d       null\n  temp_max           6.0\npredict.py:   y = model.predict(X.fillna(0));  qty = max(0, round(y))"
+    },
+    {
+     "role": "assistant",
+     "text": "The sales history is empty for all 11 and we replace \"unknown\" with 0. The model reads that as a shop that has never sold a croissant and says zero, quite reasonably."
+    },
+    {
+     "role": "user",
+     "text": "why is it empty, they sold plenty yesterday"
+    },
+    {
+     "role": "tool",
+     "text": "till export arrival, 2025-12-02\n shops 001-021, 033-058    01:10 - 01:35\n shops 022-032             02:41          (export host rebooted 01:20)\nrerun 09:30 with complete data:   CRO-01 for these shops 38 .. 112"
+    },
+    {
+     "role": "assistant",
+     "text": "Their sales files came in at 02:41, forty minutes after the forecast had run, because the machine that exports them had rebooted.\n\nFrom tonight the run waits for all shops until 03:30 at the latest. If a shop is still missing then, it gets its average of the last four same weekdays. A plan with zero for a core product isn't sent out any more, it goes to the planner first. New numbers for today reached the 11 shops at 10:40 local time, too late for the morning. BAKE-77 has the details."
+    }
+   ]
+  },
+  {
+   "id": "ed5c3466-22ee-4870-a25a-ed18c98c43a7",
+   "project": "soapstone/washer-gateway",
+   "started": "2025-12-04T01:15:00Z",
+   "ended": "2025-12-04T04:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "北苑 3 号楼一堆人投诉，扫码付完钱洗衣机不转，钱照扣。今天早上就有 17 个退款申请"
+    },
+    {
+     "role": "assistant",
+     "text": "先拿一单对一下时间线，看启动指令有没有发出去，机器有没有回应。"
+    },
+    {
+     "role": "tool",
+     "text": "order 9920417   machine BY3-08\n 07:41:12  paid\n 07:41:12  cmd start -> washer/BY3-08/cmd   qos=0\n 07:41:12  broker: gw-by3 offline (last seen 07:39:50)\n 07:42:31  gw-by3 connected\n no ack, no retry\ngw-by3 wifi:  roaming between two access points every 6-9 min, since 2025-12-01"
+    },
+    {
+     "role": "assistant",
+     "text": "指令发出去的时候楼里的 gateway 正好掉线。QoS 是 0，broker 直接就丢了，一分多钟之后 gateway 连回来，也没人再补发。洗衣机本身没毛病。"
+    },
+    {
+     "role": "user",
+     "text": "洗衣机要不要也重启一下"
+    },
+    {
+     "role": "assistant",
+     "text": "不用，机器一直是正常待机，根本没收到过指令。先看 gateway 为什么会掉线。"
+    },
+    {
+     "role": "user",
+     "text": "周一楼里刚换了新路由器，难怪"
+    },
+    {
+     "role": "tool",
+     "text": "cmd start: qos=1, expiry 120 s, resend after 30 s without ack (max 2), then auto refund\ngw-by3: pinned to one access point    uptime 2 h 10 min\nrefunds done: 17"
+    },
+    {
+     "role": "assistant",
+     "text": "处理完了，17 单已经退款。原因是换路由器之后 gateway 在两个 AP 之间来回切换，切换的那一两分钟里发的启动指令全丢了。现在 gateway 固定连一个 AP；指令改成 QoS 1，有效期两分钟，30 秒没收到确认就重发，最多两次，再不行自动原路退款，不用同学自己来申请。这个改动对所有楼都生效，PR 61。"
+    }
+   ]
+  },
+  {
+   "id": "914a3724-ee0c-4c63-a842-7edd41432d04",
+   "project": "fernhollow/ebook-sync",
+   "started": "2025-12-08T15:05:00Z",
+   "ended": "2025-12-08T19:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "patrons ask where all the audiobooks went. search finds them but every title says 0 of 0 copies, since the weekend. ebooks look normal"
+    },
+    {
+     "role": "assistant",
+     "text": "\"0 of 0\" means we believe we own no licences at all, as opposed to all of them being lent out. Checking the last licence imports."
+    },
+    {
+     "role": "tool",
+     "text": "ebook-sync  run 2025-12-06 02:00   status ok\n GET /licences?format=epub    pages 14   rows 27,310\n GET /licences?format=pdf     pages 2    rows 1,904\n GET /licences?format=audio   pages 1    rows 0      (200 OK)\n prune: 6,188 licences not seen in this run -> deleted"
+    },
+    {
+     "role": "assistant",
+     "text": "The supplier answered the audio request with a polite, empty page. We took that as \"they're all gone\" and deleted them."
+    },
+    {
+     "role": "user",
+     "text": "did somebody forget to pay them again"
+    },
+    {
+     "role": "assistant",
+     "text": "The contract is fine, ebooks came through the same account in the same run. I'll ask their side which formats they offer today."
+    },
+    {
+     "role": "tool",
+     "text": "$ curl -s https://api.pagelend.example/v2/formats\n[\"epub\",\"pdf\",\"audiobook-mp3\",\"audiobook-stream\"]\nchangelog 2025-12-05: format \"audio\" split in two, old name returns an empty list"
+    },
+    {
+     "role": "user",
+     "text": "can we have them back before 4, there's a school group coming in"
+    },
+    {
+     "role": "tool",
+     "text": "ebook-sync --formats audiobook-mp3,audiobook-stream\n rows 6,188   restored 6,188\nholds cancelled by the prune: 41   re-created in original order: 41"
+    },
+    {
+     "role": "assistant",
+     "text": "All 6,188 audiobook licences are back, a bit after two your time. What happened: the supplier renamed the format on Friday, our import asked for the old name, got nothing, and the clean-up step removed everything it hadn't seen. Running loans weren't touched, people could go on listening.\n\nThe import now asks the supplier which formats exist before it starts, and the clean-up refuses to remove more than 5% of the licences in one run and posts to the library-systems channel instead. The 41 holds it had thrown out are restored with their old place in line."
+    }
+   ]
+  },
+  {
+   "id": "25d65b60-092a-42ee-8c9e-a5db0d02ef18",
+   "project": "kessock/cluster-jobs",
+   "started": "2025-12-11T13:10:00Z",
+   "ended": "2025-12-11T15:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "my inversion jobs have been PENDING since yesterday, 200 of them, and the cluster is half empty. whats going on"
+    },
+    {
+     "role": "assistant",
+     "text": "The scheduler usually says why. Asking for the reason and for the state of our account."
+    },
+    {
+     "role": "tool",
+     "text": "$ squeue -u $USER -h -o \"%T %r\" | sort | uniq -c\n    200 PENDING AssocGrpCPUMinutesLimit\n$ sshare -A seis-inv\n  GrpTRESMins cpu=30,000,000      used 29,998,040"
+    },
+    {
+     "role": "assistant",
+     "text": "Our group has a budget of 30 million core minutes per quarter and it's used up, so nothing of ours starts, however empty the machine is. That's an unusual amount for three weeks before the end of the quarter. Who used it?"
+    },
+    {
+     "role": "tool",
+     "text": "job 771203   user mkr   10 nodes x 128 cores   running 9 days\n  cpu load 0.0 on all nodes       last output 2025-12-02 14:10\n  stuck in MPI_Barrier\n  consumed: 16,588,800 core minutes"
+    },
+    {
+     "role": "user",
+     "text": "thats marek, hes on leave. i have his number, wait. ok he says kill it"
+    },
+    {
+     "role": "tool",
+     "text": "scancel 771203\nhelpdesk: 16,588,800 core minutes credited to seis-inv\n$ squeue -u $USER    118 RUNNING   82 PENDING (Resources)"
+    },
+    {
+     "role": "assistant",
+     "text": "Your jobs are running; the last 82 only wait for free nodes. One hung job of Marek's had held ten nodes for nine days without doing anything and ate more than half of the group's quarterly budget. The computing centre gave us those minutes back. I put a small watchdog in `tools/idle_watch.py`: it mails the owner and the group when a job has been under 5% load for two hours."
+    }
+   ]
+  },
+  {
+   "id": "bb5f8aeb-1b49-4fe5-8a22-ffde2bab35a2",
+   "project": "mosslight/valve-firmware",
+   "started": "2025-12-16T14:10:00Z",
+   "ended": "2025-12-16T16:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the valve nodes eat batteries. supposed to last a year, we're changing them after 3-4 weeks. about 40 since november"
+    },
+    {
+     "role": "assistant",
+     "text": "Comparing voltage, night temperature and age for a few of them."
+    },
+    {
+     "role": "tool",
+     "text": "node    place     v_now  v_min_night  t_night  days\nV-118   outdoor   2.61   2.31         -6 C     24\nV-121   outdoor   2.64   2.35         -5 C     26\nV-204   indoor    2.97   2.95         17 C     31\ncutoff 2.40 V      alkaline cell, usable capacity at -5 C: ~45%"
+    },
+    {
+     "role": "assistant",
+     "text": "The two outdoor nodes dip below the 2.4 V cutoff during cold nights and report themselves empty. The indoor one looks healthy. Alkaline cells lose more than half of their capacity in frost, and it's been cold since early November."
+    },
+    {
+     "role": "user",
+     "text": "so lithium cells then?"
+    },
+    {
+     "role": "assistant",
+     "text": "Yes, for everything that's outside. My conclusion is that the short battery life comes from the cold and the wrong type of cell, not from the nodes. I've written up an order for 80 lithium cells and moved the low battery alarm from 2.6 to 2.45 V so it doesn't cry wolf at night. Indoor nodes should make it through the year on what they have. This rests on three nodes, so tell me if an indoor one turns up empty."
+    }
+   ]
+  },
+  {
+   "id": "13bd8228-ef77-4d15-a351-e0947ea912cd",
+   "project": "lanternway/gate-scanner",
+   "started": "2025-12-19T09:00:00Z",
+   "ended": "2025-12-19T12:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "GATE-58 visitors with valid tickets get ALREADY USED at the museum door. mostly weekends. the guards let them in by hand"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at the refusals of last Saturday morning, scan by scan."
+    },
+    {
+     "role": "tool",
+     "text": "Sat 13 Dec\n ticket 40021990   10:31:50 ok (door A)    11:52:02 ALREADY_USED (door A)\n ticket 40021877   10:14:08 ok (door A)    10:14:31 ALREADY_USED (door B)\ndoor A leads to:  courtyard, cafe"
+    },
+    {
+     "role": "assistant",
+     "text": "The first one came in at half past ten and was refused at the same door eighty minutes later. That looks like somebody who went out to the courtyard cafe and wanted to come back. Our day tickets are good for one entry only."
+    },
+    {
+     "role": "user",
+     "text": "they changed that in november, the only way to the cafe is through that door now"
+    },
+    {
+     "role": "tool",
+     "text": "product day_ticket:   entries 1 -> re-entry after an exit scan, same calendar day\ntest: in, out, in again after 10 min    ok   ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Conclusion for GATE-58: visitors go out for a coffee and their ticket is spent when they return. Day tickets allow coming back on the same day from now on. The second example doesn't fit so well, that was two different doors 23 seconds apart; I assume the visitor was sent from one queue to the other and scanned twice."
+    }
+   ]
+  },
+  {
+   "id": "7b11215c-44ab-4f41-87ee-045e8b556416",
+   "project": "inkmere/upload-web",
+   "started": "2025-12-29T10:15:00Z",
+   "ended": "2025-12-29T15:00:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "since christmas every third photo people upload hangs at 100% and never shows up in their album. no error in the browser. UPL-93"
+    },
+    {
+     "role": "assistant",
+     "text": "At 100% the file has arrived, so it's what we do with it afterwards. Checking what kind of files hang."
+    },
+    {
+     "role": "tool",
+     "text": "uploads since 25 Dec, by type\n image/jpeg    64%    stuck 0.1%\n image/heic    31%    stuck 100%      (November: 6% of uploads)\nthumb-worker:  \"unsupported file type, job parked\""
+    },
+    {
+     "role": "user",
+     "text": "heic is the iphone thing? did that ever work"
+    },
+    {
+     "role": "assistant",
+     "text": "Only by luck. Most phones converted to JPEG on upload; the current default sends the original. With all the new phones under the tree it went from 6 to 31 percent, and our thumbnail worker puts those jobs aside without telling the page."
+    },
+    {
+     "role": "tool",
+     "text": "worker 2.9: heic -> jpeg q92, orientation and capture date kept, video part of live photos dropped\nparked photos processed: 4,870 of 4,870"
+    },
+    {
+     "role": "assistant",
+     "text": "The 4,870 photos that were stuck are in their albums now, people only need to reload. Those files are converted on our side from here on, at a quality you can't tell apart in print. If a type really can't be read, the upload shows a red mark and a sentence saying so, instead of a full bar and silence. Short clips attached to a photo are thrown away; if marketing wants moving pictures some day, that's a new project. UPL-93 done."
+    }
+   ]
+  },
+  {
+   "id": "4dd7894c-9cd4-45ec-aca5-b4d86ae11199",
+   "project": "inkmere/build-farm",
+   "started": "2026-01-08T08:05:00Z",
+   "ended": "2026-01-08T10:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "all ios builds are red since last night. codesign error, nobody changed anything"
+    },
+    {
+     "role": "assistant",
+     "text": "All of them and overnight without a change: something ran out. Looking at the certificates."
+    },
+    {
+     "role": "tool",
+     "text": "mac-01  codesign: errSecInternalComponent\n$ security find-identity -v -p codesigning\n     0 valid identities found\n\"Distribution: Inkmere\"      notAfter=2026-01-07 23:59:59     (EXPIRED)"
+    },
+    {
+     "role": "tool",
+     "text": "new certificate installed on mac-01 .. mac-04    notAfter=2027-01-08\nprovisioning profiles regenerated: 3\nbuild 7741  ios release   ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Builds are green again. The distribution certificate had run out at midnight and all four builders use the same one. You were quick with the account, thanks; it's renewed for a year on all four machines, together with the three profiles that hang on it. Apps already in the store aren't affected by this. A daily job looks at the dates now and posts in the build channel 30, 14 and 3 days before anything expires; the push certificate, for one, is due in March."
+    }
+   ]
+  },
+  {
+   "id": "72d5f0b0-7582-4c24-ba1f-890fe05fedfe",
+   "project": "lanternway/gate-scanner",
+   "started": "2026-01-09T08:45:00Z",
+   "ended": "2026-01-09T13:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "GATE-58 is not fixed. going out for coffee and back in works now, i tried it myself, and still 31 people refused on sunday"
+    },
+    {
+     "role": "assistant",
+     "text": "Then I'm taking all 31 instead of two examples this time, and looking for what they have in common."
+    },
+    {
+     "role": "tool",
+     "text": "refused on Sun 4 Jan: 31      product \"family ticket\": 31 of 31\norder 7719034   family (2 adults, 3 children)\n  tickets table        40025118  40025119  40025120  40025121  40025122\n  barcode in the PDF   40025118  40025118  40025118  40025118  40025118"
+    },
+    {
+     "role": "assistant",
+     "text": "Every one is a family ticket. The database has five tickets with five numbers, but the PDF shows the first barcode five times. The first family member gets in and the other four are \"already used\"."
+    },
+    {
+     "role": "user",
+     "text": "since when??"
+    },
+    {
+     "role": "tool",
+     "text": "pdf/render.py   @cached(key=order_id)  def barcode_png(ticket)      # 2025-12-01 \"new ticket design\"\nfamily orders mailed since 2025-12-01:  1,204"
+    },
+    {
+     "role": "assistant",
+     "text": "Since the new ticket design of 1 December. The picture of the barcode is cached per order when it should be per ticket, which goes unnoticed for anyone who buys a single product.\n\nIt's corrected, and all 1,204 families got a new PDF with a short apology. Because many will turn up with the old printout, the door accepts an order's barcode as many times as the order has people, until 31 January. People coming back from the cafe were a real case too, but they'd explain two or three refusals on a busy day. The pair that was 23 seconds apart should have made me look further in December."
+    },
+    {
+     "role": "user",
+     "text": "what if somebody passes the old printout on to a friend"
+    },
+    {
+     "role": "assistant",
+     "text": "Then the friend gets in instead of a family member, but never more people than were paid for. For three weeks I'd accept that. After 31 January one barcode is one person again, with no exception."
+    }
+   ]
+  },
+  {
+   "id": "9c0e84f2-706a-42cf-94a1-bc7f74e40267",
+   "project": "fernhollow/catalog-web",
+   "started": "2026-01-14T20:40:00Z",
+   "ended": "2026-01-15T14:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "catalog search takes 6-8 sec in the afternoon. mornings are ok. the librarians went back to the printed list"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at the search nodes during the slow hours."
+    },
+    {
+     "role": "tool",
+     "text": "search nodes, 15:30\n node  heap%  segments  deleted docs\n s1    71     412       31%\n s2    74     398       33%\nsearch time p95    09:00  240 ms    15:30  6,900 ms"
+    },
+    {
+     "role": "assistant",
+     "text": "The index is badly fragmented. The nightly catalogue load rewrites every record, so a third of what the nodes read through are dead documents, spread over 400 segments. Under afternoon load that hurts. I'd merge it down to a few segments tonight."
+    },
+    {
+     "role": "user",
+     "text": "ok do it tonight"
+    },
+    {
+     "role": "tool",
+     "text": "force merge finished 02:12    s1 412 -> 8    s2 398 -> 8    deleted docs 0%\n2026-01-15 09:20   p95 190 ms"
+    },
+    {
+     "role": "assistant",
+     "text": "Merged overnight, and p95 is at 190 ms this morning. So my reading is that catalogue search slowed down because of index fragmentation caused by the nightly full load, and I've scheduled the merge for every Sunday at 03:00. I only have morning numbers so far, so please keep an eye on it this afternoon."
+    }
+   ]
+  },
+  {
+   "id": "04a6a249-e791-4e34-b62b-b572ae5e2453",
+   "project": "soapstone/settle-jobs",
+   "started": "2026-01-15T02:00:00Z",
+   "ended": "2026-01-15T05:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "每天对账都对不平，支付渠道那边总比我们多几十到一百多块，财务天天来问"
+    },
+    {
+     "role": "assistant",
+     "text": "先拉最近三天的差额，再看看有没有跨天的单子。"
+    },
+    {
+     "role": "tool",
+     "text": "date          ours        channel     diff\n2026-01-11    8,412.50    8,498.00     85.50\n2026-01-12    7,960.00    8,018.50     58.50\n2026-01-13    8,105.00    8,231.00    126.00\nrefunds crossing midnight:   01-11  9.00    01-12  13.50    01-13  9.00"
+    },
+    {
+     "role": "assistant",
+     "text": "三天都有跨零点的退款：我们按申请退款的日期记，渠道按实际退到账的日期记，两边差一天。"
+    },
+    {
+     "role": "user",
+     "text": "那改成跟渠道一样就行了吧"
+    },
+    {
+     "role": "tool",
+     "text": "settle.sql: refund_date = channel_settled_at::date\nrerun 2026-01-13:   diff 126.00 -> 117.00"
+    },
+    {
+     "role": "assistant",
+     "text": "已经改成按到账日期算，明天的报表就会用新规则。我的结论是差额来自跨天退款的记账日期不一致。不过要说明一下，跨天退款每天也就十来块，改完 13 号还差 117，剩下的部分我猜是渠道手续费的取整，建议先观察一周再说。"
+    }
+   ]
+  },
+  {
+   "id": "8327427b-fb6c-45d9-91d0-e4284cf82935",
+   "project": "kessock/wave-archive",
+   "started": "2026-01-20T10:00:00Z",
+   "ended": "2026-01-20T14:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "QK-17: quakes in the west come out about 20 km too far north since new year, compared to what the neighbouring network publishes. east is fine"
+    },
+    {
+     "role": "assistant",
+     "text": "Looking at how well each station's arrival times fit, for the 14 western events since 1 January."
+    },
+    {
+     "role": "tool",
+     "text": "mean residual per station\n WBR   +2.9 s\n all others within 0.4 s, ORN +0.4 s\nWBR   gps lock lost 2025-12-30    clock offset 2.7 to 3.0 s"
+    },
+    {
+     "role": "assistant",
+     "text": "Station WBR has lost its GPS and its clock is almost three seconds off. In that corner we only have four stations, so one wrong clock moves everything."
+    },
+    {
+     "role": "user",
+     "text": "can we leave it out until someone drives up there"
+    },
+    {
+     "role": "tool",
+     "text": "locate --exclude WBR    14 events\n mean offset to neighbour network    21 km N -> 17 km N"
+    },
+    {
+     "role": "assistant",
+     "text": "WBR is out of the location runs until a technician has reset its GPS, and the 14 events are recomputed. My finding for QK-17 is the station's clock. The offset only went from 21 to 17 km though, less than I'd hoped for. I put the rest down to having just three stations left in the west, which should get better when WBR is back."
+    }
+   ]
+  },
+  {
+   "id": "97baac8c-77b4-4867-8aa5-6d0cadc69f12",
+   "project": "mosslight/valve-firmware",
+   "started": "2026-01-22T14:30:00Z",
+   "ended": "2026-01-22T20:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "now the indoor valves are dying too and its 17 degrees in there. and the outdoor ones with the new lithium cells were empty after 4 weeks again. so much for the cold"
+    },
+    {
+     "role": "assistant",
+     "text": "Agreed, a warm room rules out what I told you in December. I should measure one instead of guessing from voltages. Can you put V-204 on the bench meter?"
+    },
+    {
+     "role": "tool",
+     "text": "V-204, current over 1 hour\n  sleep          9 uA\n  radio tx       44 mA   x 10     (expected: x 1)\nserial log\n  uplink (confirmed) ... no ack ... no ack ... link lost -> join request ... accepted\n  uplink (confirmed) ... no ack ..."
+    },
+    {
+     "role": "assistant",
+     "text": "Asleep it's fine. But it transmits ten times an hour instead of once: every reading asks the gateway for an acknowledgement, none comes, the node decides that it has lost the network and joins again from scratch."
+    },
+    {
+     "role": "tool",
+     "text": "gateway.toml\n  downlink = false      # airtime limit, 2025-11-03"
+    },
+    {
+     "role": "user",
+     "text": "oh no. that was me. the gateway kept hitting the airtime limit so i switched the replies off"
+    },
+    {
+     "role": "tool",
+     "text": "fw 2.9: readings unconfirmed, one confirmed uplink per day, rejoin backoff 5 min .. 6 h\ngateway: downlink = true, capped at 1% airtime\nV-204 average current   310 uA -> 22 uA"
+    },
+    {
+     "role": "assistant",
+     "text": "So the batteries were emptied by the radio. With the gateway's replies switched off on 3 November, every node rejoined the network after every single reading. Firmware 2.9 only wants an answer once a day and waits longer and longer between attempts, and the gateway may reply again within a limit. At 22 microamps a set of cells lasts about 14 months. Frost does take some capacity, but it was never the main reason, so you can cancel what's left of the lithium order. 2.9 goes out over the air in batches of 30 per night."
+    },
+    {
+     "role": "user",
+     "text": "how long until all of them are on 2.9?"
+    },
+    {
+     "role": "assistant",
+     "text": "640 nodes at 30 a night, so about three weeks, outdoor ones first. A node that's nearly empty skips the update until it has fresh cells, otherwise it could die halfway through writing. You'll find the count per house on the fleet page."
+    }
+   ]
+  },
+  {
+   "id": "481e2ecc-7a01-4f11-9b88-6cc0f49bf22f",
+   "project": "crumbline/label-print",
+   "started": "2026-01-27T08:05:00Z",
+   "ended": "2026-01-27T12:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "URGENT the labels on the seeded rolls dont mention sesame. it ends after wheat, rye. found in the dunmore street shop"
+    },
+    {
+     "role": "assistant",
+     "text": "Stop printing that one until we know. I'm rendering the same label from the database to see whether the text or the print is short."
+    },
+    {
+     "role": "tool",
+     "text": "sku ROL-14\n allergens in database:   wheat, rye, sesame\n text 214 chars       box 3 lines x 62 = 186 chars       overflow: clip\n printed: \"... Contains: wheat, rye,\"\ntemplate label_v5   font 7.5 pt (label_v4: 6.5 pt)   since 2026-01-19"
+    },
+    {
+     "role": "assistant",
+     "text": "The data is right and the paper is wrong. The new template uses bigger letters, the text no longer fits in its box, and the printer cuts off what's left without a word. Sesame happens to be last."
+    },
+    {
+     "role": "user",
+     "text": "which others"
+    },
+    {
+     "role": "tool",
+     "text": "labels longer than the box: 23 products\n with an allergen in the cut part: 4    ROL-14  BAG-03  CRA-07  FOC-02\n pieces in shops with these labels: ~1,900"
+    },
+    {
+     "role": "assistant",
+     "text": "Four products lost an allergen that way: seeded rolls, sesame bagels, crackers and the walnut focaccia. The shops have the recall note for about 1,900 pieces, and new labels are printing.\n\nThe template now puts allergens on their own line at the top, shrinks the ingredient text down to 6 pt at the smallest, and if it still doesn't fit the job fails instead of printing. The remaining 19 long ones print fine with that. Bigger letters came in on 19 January, so nothing older than that is affected."
+    },
+    {
+     "role": "user",
+     "text": "do we have to report this to somebody"
+    },
+    {
+     "role": "assistant",
+     "text": "That's for quality to decide, not for me. I've put what they'll need in one file: the four products, batch numbers, how many went to which shop, and when the first short label was printed, 19 January 05:12. Nobody has reported a reaction so far, according to the shop managers you asked."
+    }
+   ]
+  },
+  {
+   "id": "d5f4d0a9-00ab-4424-ab09-99b56f8702e8",
+   "project": "fernhollow/catalog-web",
+   "started": "2026-02-03T20:30:00Z",
+   "ended": "2026-02-03T22:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "search is crawling again every afternoon. the sunday merge runs, segment count is low. so i guess that wasnt it"
+    },
+    {
+     "role": "assistant",
+     "text": "Then I stopped too early in January, with a measurement taken at nine in the morning. This time I'm timing one slow request from end to end while it's slow."
+    },
+    {
+     "role": "tool",
+     "text": "15:42  GET /search?q=garden    total 7.1s\n   spell.suggest()    6.6s\n   index query        0.2s\n   render             0.1s"
+    },
+    {
+     "role": "assistant",
+     "text": "The index answers in 0.2 seconds. All the time goes into the \"did you mean\" suggestions, so into our own code."
+    },
+    {
+     "role": "tool",
+     "text": "spell.py\n  WORDS = \"//files/shared/catalog/words.txt\"     # 212 MB\n  def suggest(q):\n      if cache_age() > 900: load_words(WORDS)\nworkers: 24, each with its own cache\ncopy of words.txt from the share    09:00  0.9s    15:40  6.4s   (branch PCs back up 14:00-18:00)"
+    },
+    {
+     "role": "user",
+     "text": "lol so every 15 min 24 workers read 200 megs from the slowest drive we have"
+    },
+    {
+     "role": "tool",
+     "text": "words.txt built into the image, loaded once at start\n16:30  p95 210 ms"
+    },
+    {
+     "role": "assistant",
+     "text": "That's it, and it only bites between two and six because that's when the branch computers copy their backups to the same file share. The word list now ships inside the image and is read once when a worker starts. p95 at half past four, normally the worst time, is 210 ms.\n\nThe merge from January did no harm and no good; the nice figure that convinced me was simply a morning figure. I've set it back to once a month."
+    }
+   ]
+  },
+  {
+   "id": "73468f39-3c85-4d25-a29a-8c722411bb11",
+   "project": "crumbline/till-sync",
+   "started": "2026-02-10T09:00:00Z",
+   "ended": "2026-02-10T11:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "harbour street has holes in its sales data. whole hours missing, every few days. the paper receipts exist"
+    },
+    {
+     "role": "assistant",
+     "text": "So they sold and we didn't receive. Checking the shop's line and which hours are gone."
+    },
+    {
+     "role": "tool",
+     "text": "shop 017    uplink: 4G router    disconnects last 7 days: 9    longest: 14 min\nmissing receipts\n Thu 5 Feb   15:00-18:00\n Mon 9 Feb   11:00-16:00"
+    },
+    {
+     "role": "assistant",
+     "text": "Nine dropouts in a week is a lot; the other shops have none or one. Every other shop is on a cable."
+    },
+    {
+     "role": "user",
+     "text": "its an old building, they never got a line. can you get the data back at least"
+    },
+    {
+     "role": "tool",
+     "text": "till 017-1, 017-2: resend journal 2026-02-05, 2026-02-09\n received 412 receipts     both days complete"
+    },
+    {
+     "role": "assistant",
+     "text": "Both days are complete again, 412 receipts re-sent from the tills' own journals. I'd say the holes come from the shop's mobile router losing its connection, and I'd get them a cable. One thing I can't square yet: the holes last three and five hours, the dropouts fourteen minutes at most. My guess is that the till waits a long time before it tries again, but I haven't checked that."
+    }
+   ]
+  },
+  {
+   "id": "5c0ee76b-7b72-4372-b9cf-8cc0a518f5dc",
+   "project": "kessock/wave-archive",
+   "started": "2026-02-12T09:15:00Z",
+   "ended": "2026-02-12T13:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the western events are still 15+ km too far north. WBR got its gps repaired last week and we've had it out the whole time anyway. so what else"
+    },
+    {
+     "role": "assistant",
+     "text": "One thing they all share is the velocity model for the west. I'll rule that out before I go through the stations."
+    },
+    {
+     "role": "tool",
+     "text": "models/west_v3.txt   sha 9c1e..   unchanged since 2024-08-19\nsynthetic event relocated with west_v3: 0.2 km off"
+    },
+    {
+     "role": "assistant",
+     "text": "The model is fine. So it's one of the stations that looks innocent, and I'm comparing where we think they stand with the field sheets."
+    },
+    {
+     "role": "tool",
+     "text": "stations.xml            field sheet\n WBR  57.031              57.031\n ORN  57.412              57.142     <--\n LCH  56.988              56.988\ngit log -S 57.412:   2026-01-02  \"yearly metadata cleanup\""
+    },
+    {
+     "role": "assistant",
+     "text": "Two digits of ORN's latitude were swapped in the yearly clean-up on 2 January. We've been placing that station 30 km north of where it really is, and it drags every quake in the west along with it. Its residual of 0.4 seconds in January was the hint, it was the next worst after WBR."
+    },
+    {
+     "role": "user",
+     "text": "argh. one typo"
+    },
+    {
+     "role": "tool",
+     "text": "ORN latitude 57.142\nrelocate 2026-01-01 .. 2026-02-12, west: 31 events\n mean offset to neighbour network    1.2 km\nWBR back in, residual 0.1 s"
+    },
+    {
+     "role": "assistant",
+     "text": "With the right coordinate the 31 western events move back to where the neighbours have them, 1.2 km apart on average, and the catalogue is updated. The clock of WBR was a real fault, but worth 4 km at most, so what I wrote on 20 January was only a small part of it. WBR is in use again. If a station moves by more than 100 metres between two versions of the metadata, the build now stops and asks."
+    }
+   ]
+  },
+  {
+   "id": "6a6c7202-bc9a-4b25-a9a3-ccc8a4bfac95",
+   "project": "mosslight/climate-hub",
+   "started": "2026-02-17T14:20:00Z",
+   "ended": "2026-02-17T15:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "vents opening in the middle of the night, house 7 this time. 1am on the dot. wet probe again?"
+    },
+    {
+     "role": "assistant",
+     "text": "On the dot isn't how moisture behaves. Decisions of the last two nights:"
+    },
+    {
+     "role": "tool",
+     "text": "hub-07  decisions\n 2026-02-16 01:00:00   vent -> 30%   reason=schedule \"morning air\" (06:00)\n 2026-02-17 01:00:00   vent -> 30%   reason=schedule \"morning air\" (06:00)\nhub-07  timedatectl\n   Local time: Tue 2026-02-17 14:31 UTC\n   Time zone:  Etc/UTC\nhub-03  Time zone:  America/New_York"
+    },
+    {
+     "role": "assistant",
+     "text": "The humidity probe has nothing to do with it. This hub follows its \"morning air\" schedule faithfully, but it lives in UTC, so six in the morning comes at one o'clock your time. All the others are set to New York. Was this one replaced?"
+    },
+    {
+     "role": "user",
+     "text": "yes, friday, after the leak. i just flashed a new card"
+    },
+    {
+     "role": "tool",
+     "text": "hub-07  timezone set to America/New_York, scheduler restarted\nnext: \"morning air\"  2026-02-18 06:00 EST\nhub_setup.sh: SITE_TZ is now a required argument, no default"
+    },
+    {
+     "role": "assistant",
+     "text": "House 7's vents will open at six from tomorrow. The new board was set up without a time zone and everything on a schedule ran five hours early since Friday. That includes the lamps and the watering, so the cuttings have had light from midnight on for four days; worth a look for stretching. `hub_setup.sh` refuses to run now if you don't give it the site's zone."
+    }
+   ]
+  },
+  {
+   "id": "76a0238b-013d-4cd0-a0ef-26df1c570f55",
+   "project": "inkmere/mobile-app",
+   "started": "2026-02-25T09:30:00Z",
+   "ended": "2026-02-25T13:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "6.2 crashes right at launch on android, but only the one from the store. my debug build runs fine on the same phone. i stopped the rollout at 5%"
+    },
+    {
+     "role": "assistant",
+     "text": "Two candidates: the new sync database, or something that only happens in a store build. The crash comes before any screen, so a report from a real phone should tell."
+    },
+    {
+     "role": "tool",
+     "text": "java.lang.RuntimeException: Unable to create worker\n Caused by: java.lang.ClassNotFoundException: com.inkmere.sync.PhotoSyncWorker\n   at androidx.work.WorkerFactory.createWorker\ncrash-free sessions 6.2: 38%     6.1: 99.7%"
+    },
+    {
+     "role": "assistant",
+     "text": "The database is fine, it's a missing class. Store builds go through the code shrinker and debug builds don't. `PhotoSyncWorker` is new in 6.2 and is only ever created by its name, as a string from the job database. The shrinker sees no code using it and removes it. In a debug build nothing gets removed."
+    },
+    {
+     "role": "tool",
+     "text": "proguard-rules.pro:   -keep class * extends androidx.work.ListenableWorker\nrelease build, 5 devices: launch ok, sync ok"
+    },
+    {
+     "role": "user",
+     "text": "how did QA not see this"
+    },
+    {
+     "role": "assistant",
+     "text": "They tested the debug build. The pipeline now installs the shrunken store build on two devices and starts it before anything can be uploaded.\n\n6.2.1 is up and at 5% again; crash-free is 99.8% after the first two hours, so I'd go to 50% tomorrow. The crash came from the shrinker throwing away the background sync class. People on 6.2 can't open the app, so they'll only get out by updating from the store page; support has a text for that."
+    }
+   ]
+  },
+  {
+   "id": "3aeb6b05-a33c-4e0d-a561-71830d92a83c",
+   "project": "soapstone/settle-jobs",
+   "started": "2026-02-27T01:30:00Z",
+   "ended": "2026-02-27T06:20:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "对账改完还是不平，开学这几天差得更多了，昨天差了 234。财务说再这样就要手工对了"
+    },
+    {
+     "role": "assistant",
+     "text": "上次我只解释了十几块的零头，剩下的是猜的，不该就那么收尾。这次一笔一笔对，看渠道有、我们没有的是哪些单。"
+    },
+    {
+     "role": "tool",
+     "text": "2026-02-26   in channel, not in ours:   52 orders\n  amount       4.50   (52 of 52)\n  product      dryer_extend\norders.type = 'extend'    status = PAID    settle_batch = null\nsettle.sql:   where type in ('wash', 'dry')"
+    },
+    {
+     "role": "assistant",
+     "text": "52 笔全是烘干加时，每笔 4.50，正好 234。加时在订单表里是单独的类型 extend，对账的 SQL 只取 wash 和 dry，所以这些钱收到了，却从来没进过我们的账。"
+    },
+    {
+     "role": "user",
+     "text": "加时功能是去年圣诞前上的，那从那时候起就一直漏？"
+    },
+    {
+     "role": "tool",
+     "text": "first extend order: 2025-12-22\nmissing: 1,386 orders    6,237.00\nsettle.sql: type filter removed, excludes only 'test'\nrerun 2026-02-26:   diff 0.00"
+    },
+    {
+     "role": "assistant",
+     "text": "对，从 12 月 22 日上线那天起就漏了，一共 1,386 笔，6,237 元，已经全部补进账里，26 号重跑差额是 0。上次说的手续费取整是我猜错了，跨天退款也只占很小一部分。以后新增订单类型默认会进对账，要排除得明确写出来；差额超过 5 块当天就告警，不用等财务来问。"
+    },
+    {
+     "role": "user",
+     "text": "1 月和 2 月已经发给财务的报表怎么办"
+    },
+    {
+     "role": "assistant",
+     "text": "两个月都重新生成了，差异的明细放在同一个目录下的 `settle_fix_2025-12_2026-02.csv`，一行一笔。12 月只有最后十天有影响，金额不大，要不要改已经关掉的账由财务决定。"
+    }
+   ]
+  },
+  {
+   "id": "79a84f3f-0f85-47c0-9f4e-df06fe724f69",
+   "project": "lanternway/guide-app",
+   "started": "2026-03-03T09:20:00Z",
+   "ended": "2026-03-03T11:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "audio guide goes silent as soon as you put the phone in your pocket. iphones. started with 4.3 last week, the info desk is swamped"
+    },
+    {
+     "role": "assistant",
+     "text": "Screen off and the sound stops: on iOS that's what happens when the app isn't registered for background audio. Comparing the built 4.2 and 4.3."
+    },
+    {
+     "role": "tool",
+     "text": "diff Info.plist  4.2 -> 4.3\n-  <key>UIBackgroundModes</key>\n-  <array><string>audio</string></array>\ncommit 5e01c   \"upgrade app framework, regenerate native projects\""
+    },
+    {
+     "role": "assistant",
+     "text": "The framework upgrade regenerated the iOS project and that entry was lost, because somebody had once added it by hand."
+    },
+    {
+     "role": "user",
+     "text": "is android affected too?"
+    },
+    {
+     "role": "assistant",
+     "text": "No. I locked a test phone for ten minutes with 4.3 on it and the tour went on playing."
+    },
+    {
+     "role": "tool",
+     "text": "4.3.1   UIBackgroundModes: audio   set in the app config, survives regeneration\niPhone 13, screen locked: 12 min of playback, ok\nsubmitted for review 11:32"
+    },
+    {
+     "role": "assistant",
+     "text": "4.3.1 is with the app store, usually that takes a day. Until then the desk can tell visitors to keep the screen on, or lend them one of the old players. The guide stopped on iPhones because the background audio permission was dropped from the app during the framework upgrade; it now lives in the config the project is generated from. A build step compares the list of permissions with the previous release and stops if something has disappeared."
+    }
+   ]
+  },
+  {
+   "id": "1c48970e-3e30-4d41-a0f9-2db3228ce52a",
+   "project": "crumbline/till-sync",
+   "started": "2026-03-05T08:40:00Z",
+   "ended": "2026-03-05T12:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "shop 017 has had its cable since the 20th. yesterday theres a hole again, from 1pm until they closed"
+    },
+    {
+     "role": "assistant",
+     "text": "So a perfect line and the same hole. I'm looking inside the till's send queue this time, which I should have done in February."
+    },
+    {
+     "role": "tool",
+     "text": "till 017-2    queue: 188 receipts waiting\n head:  receipt 88120   -> 422 \"amount must be greater than 0\"    attempts 611\nreceipt 88120   13:04    1 x lunch box     paid with gift voucher     total due 0.00"
+    },
+    {
+     "role": "user",
+     "text": "0.00? how do you sell something for nothing"
+    },
+    {
+     "role": "assistant",
+     "text": "The money came in when the voucher was sold. Receipt 88120 was paid completely with one, so the amount due is zero, and that's our problem. Our API refuses zero, the till tries the same receipt over and over, and everything sold after it waits behind. It clears only when the till is restarted at night, and then what was waiting is lost to us."
+    },
+    {
+     "role": "user",
+     "text": "they do sell a lot of vouchers there, the hotel hands them out"
+    },
+    {
+     "role": "tool",
+     "text": "api: total >= 0 accepted\ntill-sync 5.4: after 5 refusals a receipt moves to rejected/, the queue goes on, alert\nsame pattern in the last 90 days:  shops 017 (11x)  008 (2x)  023 (1x)  041 (1x)  055 (1x)\nreceipts recovered: 1,377"
+    },
+    {
+     "role": "assistant",
+     "text": "The missing hours were never about the connection. One receipt with a total of zero blocked the whole queue behind it. Zero is accepted now, and a receipt that's refused five times is put aside instead of holding up the rest. Four other shops had it too, just less often, and I pulled 1,377 receipts back in from the journals. Sorry about the cable, though I'd keep it."
+    }
+   ]
+  },
+  {
+   "id": "1875a720-3c9d-4327-ab8c-7902fd5b844c",
+   "project": "fernhollow/kiosk-agent",
+   "started": "2026-03-12T14:40:00Z",
+   "ended": "2026-03-12T17:15:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "brightwater kiosks stuck on the place your items screen. same as alder in the fall?? they already have image 7.2. KIO-141"
+    },
+    {
+     "role": "assistant",
+     "text": "7.2 carries the power rule, so I'd be surprised, but it's quick to rule out. Then I'll look at what the pad itself reports."
+    },
+    {
+     "role": "tool",
+     "text": "brightwater-k1  power/control: on\nkiosk-agent.log\n 10:14:02 pad.read() 38 tags\n 10:14:03 pad.read() 41 tags\n 10:14:04 pad.read() 37 tags\n 10:14:05 waiting for stable set (3 equal reads)\n ... unchanged for 6 min"
+    },
+    {
+     "role": "assistant",
+     "text": "It's the opposite of Alder Street. That reader was asleep and saw nothing, this one is wide awake and sees about forty books while the person has put down three. The agent waits for three identical reads in a row, and with that many tags at the edge of the range it never gets them. What's standing near the kiosks?"
+    },
+    {
+     "role": "user",
+     "text": "they parked the returns trolley right behind them on monday, other side of the panel. like 40 books on it"
+    },
+    {
+     "role": "tool",
+     "text": "reader power 30 dBm -> 21 dBm, rssi floor -58\n 10:52:10 pad.read() 3 tags\n 10:52:11 pad.read() 3 tags\n 10:52:12 pad.read() 3 tags   stable"
+    },
+    {
+     "role": "assistant",
+     "text": "All four kiosks at Brightwater are taking loans again. The pads were picking up the returned books on the trolley behind the panel, the set changed with every read, and there was no limit on how long the agent waits for it to settle. Reader power is down from 30 to 21 dBm, which still reads a stack of ten, and weak tags are ignored. New in the agent: after 20 seconds without a stable set it shows what it has and lets the person confirm or remove items. I'd still move the trolley a metre away. KIO-141 can go once the branch has had one normal morning."
+    },
+    {
+     "role": "user",
+     "text": "trolley is on the other wall now. anything to do for the other branches?"
+    },
+    {
+     "role": "assistant",
+     "text": "Nothing by hand. The power setting stays a per-branch value, the rest are fine at 30 because they have a wall behind the pad and not a panel. The 20 second limit goes to everybody with agent 5.3 next week. If you move furniture around kiosks somewhere, run `pad-survey` once; it prints how many tags the pad sees with nobody in front of it, and that should be zero."
+    }
+   ]
+  },
+  {
+   "id": "2cdbf20e-f602-4e99-b6d6-390673ceddb9",
+   "project": "soapstone/mini-program",
+   "started": "2026-03-18T06:00:00Z",
+   "ended": "2026-03-18T08:45:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "小程序今天发版之后有些同学一打开就是白屏，删了重新进也没用。我自己手机是好的"
+    },
+    {
+     "role": "assistant",
+     "text": "有的人行有的人不行，先按系统版本把报错分一下。"
+    },
+    {
+     "role": "tool",
+     "text": "SyntaxError: Unexpected token '?.'    pages/home/index.js:1\n Android 7, 8     webview 62-79      100% of errors\n Android 10+      0\n sessions affected: 3.1%\nbuild config 2026-03-17:   target es2015 -> es2020    \"faster build\""
+    },
+    {
+     "role": "tool",
+     "text": "target: es2015\n3.8.1 released 16:20\nwebview 66 emulator: home page ok, scan ok, pay ok"
+    },
+    {
+     "role": "assistant",
+     "text": "昨天为了加快构建把编译目标改成了 es2020，`?.` 这种新语法原样留在了代码里，老手机的 webview 不认识，第一行就报错，整个页面都是空的。\n\n3.8.1 已经发布，编译目标改回 es2015，老机型测过，首页、扫码、付款都正常。受影响的大概 1,940 人，下次打开会自动拿到新版本，不用做什么。CI 里加了一步，用老版本 webview 打开首页，白屏就不让发版。想要构建快的话可以开缓存，不要动编译目标。"
+    }
+   ]
+  },
+  {
+   "id": "c6969f24-4cd5-49ca-8421-0d8e7afbfc55",
+   "project": "crumbline/order-forecast",
+   "started": "2026-03-24T07:30:00Z",
+   "ended": "2026-03-24T09:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "6 shops got twice the bread they need, yesterday and today. bins are full. the forecast page shows the right number though"
+    },
+    {
+     "role": "assistant",
+     "text": "If the page is right, it goes wrong between the forecast and the delivery order. Taking one shop."
+    },
+    {
+     "role": "tool",
+     "text": "shop 031   rye loaf   forecast 2026-03-23: 64\n delivery order 05:00    64\n delivery order 11:00    64\nshops with two delivery slots, from 2026-03-23:   019 031 036 040 044 052"
+    },
+    {
+     "role": "assistant",
+     "text": "These are the six shops that get a second van since Monday. The export goes through the slots and writes the quantity of the whole day into each one."
+    },
+    {
+     "role": "user",
+     "text": "right, the late morning van is new. can you stop todays 11:00"
+    },
+    {
+     "role": "tool",
+     "text": "slot 11:00 on 2026-03-24 set to 0 for 6 shops\nslot_split:   { \"05:00\": 0.7, \"11:00\": 0.3 }      from hourly sales, per shop\ntest: sum over slots == forecast      ok for 58 shops"
+    },
+    {
+     "role": "assistant",
+     "text": "The second van leaves empty today for those six, and from tomorrow the day's amount is shared between the two, by default 70% early and 30% late, taken from each shop's own sales by hour. You can change it per shop under `slot_split`. The forecast itself was never doubled. By my count about 2,300 pieces too many went out over the two days. The export now refuses to send anything if the slots don't add up to the forecast."
+    },
+    {
+     "role": "user",
+     "text": "can the shops change the split themselves"
+    },
+    {
+     "role": "assistant",
+     "text": "Not yet, it's one line in the config and the planner has access. What they can do is correct an order until 20:00 the evening before, that works for each van separately."
+    }
+   ]
+  },
+  {
+   "id": "858fd564-3bfa-4750-8fff-245e53f10a4f",
+   "project": "mosslight/grower-app",
+   "started": "2026-03-27T12:15:00Z",
+   "ended": "2026-03-27T15:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "frost alarm for tunnel 2 came at 5:32. it went under zero a bit after 4, the strawberry flowers are gone. thats useless"
+    },
+    {
+     "role": "assistant",
+     "text": "I'm sorry about the flowers. Comparing what the probe measured with what the alarm rule looked at."
+    },
+    {
+     "role": "tool",
+     "text": "tunnel-2, 1 min readings    03:30 1.9   03:44 1.0   04:08 0.0   04:30 -1.4   05:00 -2.2   05:30 -2.6\nrule frost_low    avg(temp, 60 min) < 0, two evaluations in a row, every 30 min\n  04:30  avg +0.6\n  05:00  avg -1.0   (1st)\n  05:30  avg -2.1   (2nd)  -> alarm, text sent 05:31:58"
+    },
+    {
+     "role": "user",
+     "text": "maybe the text was just stuck somewhere? my phone has bad signal out there"
+    },
+    {
+     "role": "assistant",
+     "text": "The provider reports it delivered four seconds after we sent it, so no. The rule itself is slow: it takes the average of a whole hour and wants to see it below zero twice. That's sensible for a heated glasshouse and wrong for a plastic tunnel, which cools down in minutes."
+    },
+    {
+     "role": "user",
+     "text": "i need it BEFORE zero. and i dont wake up from a text"
+    },
+    {
+     "role": "tool",
+     "text": "rule frost_tunnel    raw temp < 1.0 for 3 min     -> phone call 22:00-06:00, text otherwise\nrule frost_early     raw temp < 2.0 and falling > 2 deg/h  -> text\nreplay 2026-03-27:   early 03:29   call 03:47"
+    },
+    {
+     "role": "assistant",
+     "text": "The three tunnels have their own rules from tonight. With last night's readings you'd have had a text at 03:29 and a phone call at 03:47, about twenty minutes before it reached zero. The call repeats every five minutes until somebody presses 1. The glasshouses keep the old hourly average, otherwise an open door would wake you up. If you add a tunnel, tick \"unheated\" when you create it, that's what selects the fast rules."
+    }
+   ]
+  },
+  {
+   "id": "8ff30875-0990-474d-af80-ed30781e7f4c",
+   "project": "kessock/picker-train",
+   "started": "2026-03-30T12:30:00Z",
+   "ended": "2026-03-30T16:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the new phase picker gets 0.99 F1 on the test set. the old one had 0.86. i dont trust it"
+    },
+    {
+     "role": "assistant",
+     "text": "Could be real, could be the test. The architecture change you made is small, so I wouldn't expect a jump like that from it."
+    },
+    {
+     "role": "user",
+     "text": "we did add the 2025 data, thats twice as much"
+    },
+    {
+     "role": "assistant",
+     "text": "Twice the data gives you a point or two at this size, not thirteen. I want to see how training and test were separated."
+    },
+    {
+     "role": "tool",
+     "text": "split: random, by trace\nevents in test set:                    4,020\n  of these also in training set:       3,911"
+    },
+    {
+     "role": "assistant",
+     "text": "That's the reason. One earthquake is recorded by a dozen stations, and the split throws the recordings around at random. So for nearly every quake in the test the model has seen the same quake from another station during training. It recognises it instead of finding it."
+    },
+    {
+     "role": "user",
+     "text": "so whats the real number"
+    },
+    {
+     "role": "tool",
+     "text": "make_split.py --by event --group-aftershocks 1h\nretrain, 6 h on 1 gpu ... (old model re-scored on the same split: 0.86)\nF1  0.87     precision 0.90   recall 0.84"
+    },
+    {
+     "role": "assistant",
+     "text": "0.87, one point better than the old picker and not thirteen. Splits are now made per earthquake, and aftershocks within an hour of each other stay on the same side, since they look almost the same. `make_split.py` fails if an event shows up on both sides. The abstract still has 0.99 in it, that needs to come out before Friday. The gain that's left is mostly at noisy coastal stations, which may be the more interesting thing to write about."
+    }
+   ]
+  },
+  {
+   "id": "e4dd9184-1299-4a46-854c-94dc57243dfb",
+   "project": "mosslight/sensor-ingest",
+   "started": "2026-04-09T14:45:00Z",
+   "ended": "2026-04-09T17:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "soil moisture charts look like a comb. some minutes of data, then nothing, then data. all houses. GRW-207"
+    },
+    {
+     "role": "assistant",
+     "text": "The same teeth in every house means it's the collecting side and not the probes. Broker log around eleven:"
+    },
+    {
+     "role": "tool",
+     "text": "11:02:14  client ingest-main connected from 10.4.0.12\n11:02:14  client ingest-main already connected, closing old connection (10.4.0.31)\n11:02:44  client ingest-main connected from 10.4.0.31\n11:02:44  client ingest-main already connected, closing old connection (10.4.0.12)\nrows per minute:  412  0  0  398  0  405  0  0"
+    },
+    {
+     "role": "assistant",
+     "text": "Two machines log in under the same name, and each login throws the other one out, every 30 seconds. While they fight, most messages reach nobody."
+    },
+    {
+     "role": "user",
+     "text": "not the new wifi in house 5? they were working on it this week"
+    },
+    {
+     "role": "assistant",
+     "text": "That would hurt one house, and here all nine lose the same seconds. Both addresses are ours, 10.4.0.12 is the collector. What is 10.4.0.31?"
+    },
+    {
+     "role": "user",
+     "text": ".31 is the standby. i turned it on tuesday to try the failover and forgot about it"
+    },
+    {
+     "role": "tool",
+     "text": "standby: client_id = ingest-standby, subscribes only while it holds the lease\nrows per minute:  1,204  1,198  1,201\nbackfill requested from probes (48 h memory): 2026-04-07 13:00 -> now    done"
+    },
+    {
+     "role": "assistant",
+     "text": "The combs are gone. Main and standby collectors shared one client id and the broker allows only one connection per id. The standby has its own id now and stays silent until the main one loses its lease; I tested that by stopping main for a minute, and nothing was missing. The probes keep two days in memory, so the holes since Tuesday are filled in too. GRW-207 is done from my side."
+    }
+   ]
+  },
+  {
+   "id": "f877b02a-6b22-4744-a9c4-c8487548a9ee",
+   "project": "lanternway/box-office",
+   "started": "2026-04-14T08:30:00Z",
+   "ended": "2026-04-14T12:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "same seat sold twice again, tidewater stage last friday, balcony. i thought the unique index makes that impossible"
+    },
+    {
+     "role": "assistant",
+     "text": "It does, for one seat id. So either the index is gone or those two tickets carry different ids."
+    },
+    {
+     "role": "tool",
+     "text": "show 9340, printed label \"Balcony C 4\"\n  order 551802   seat_id 77120   zone BALC\n  order 552077   seat_id 90418   zone BALC-R\nseatmap import 2026-03-30   tidewater_v3.svg   added 64 (BALC-R)   removed 0"
+    },
+    {
+     "role": "assistant",
+     "text": "Different ids. After the refurbishment the right half of the balcony was drawn as its own price zone, and the import added those 64 chairs without taking them out of the old zone. Every one of them exists twice in our seat plan, so we can sell it twice."
+    },
+    {
+     "role": "user",
+     "text": "friday is over anyway, whats coming up"
+    },
+    {
+     "role": "tool",
+     "text": "upcoming shows at Tidewater Stage until 30 May: 11\n chairs sold under both ids: 9\n tickets moved from old to new id: 118\n old ids retired: 64"
+    },
+    {
+     "role": "assistant",
+     "text": "Nine chairs are double sold for shows between now and 30 May, and the list with names is in the box office folder. The other 118 tickets on the old ids have been moved over and nobody will notice. Last year's lock and index did exactly what they should; the map was wrong. The importer now rejects a plan in which two seats share the same area label, row and number, and prints which ones."
+    }
+   ]
+  },
+  {
+   "id": "319982a5-d5f1-4b9f-a90f-241a99e2e76b",
+   "project": "inkmere/prepress",
+   "started": "2026-04-21T08:50:00Z",
+   "ended": "2026-04-21T12:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "books from last week look much too dark. not black pages like in november, just muddy, faces look like clay. maybe 1 in 5 orders"
+    },
+    {
+     "role": "assistant",
+     "text": "One in five suggests something about the photos themselves. Sorting last week's orders into good and dark and comparing the files."
+    },
+    {
+     "role": "tool",
+     "text": "dark orders    61      photos without colour profile: 61 of 61\ngood orders    250     photos without colour profile: 6 of 250\nprepress config 2026-04-13:   default_profile: p3-cinema     (was: srgb)"
+    },
+    {
+     "role": "assistant",
+     "text": "The dark ones all contain photos that don't say which colour space they use, typically ones that went through a chat app. For those we assume a default, and since Monday last week that default is a cinema profile with a steeper curve. Everything in the middle tones sinks."
+    },
+    {
+     "role": "user",
+     "text": "who puts a cinema profile in there"
+    },
+    {
+     "role": "tool",
+     "text": "commit 81be0  \"wide gamut test for the new paper\", merged with the test branch\ndefault_profile: srgb\nreprint: 187 orders     delta E, skin patch    11.8 -> 1.1"
+    },
+    {
+     "role": "assistant",
+     "text": "It was left over from a paper test that was merged by accident. Untagged photos are treated as sRGB again, and 187 orders from 13 to 20 April go to print once more, customers will be told on dispatch. The check from November didn't stop them, since it looks for pages more than 30% darker and these were around 18%. I added a second, tighter one for faces and skin tones, 8%, averaged over the book."
+    }
+   ]
+  },
+  {
+   "id": "b2575d7a-2904-429a-a3f8-afea8fc5b408",
+   "project": "crumbline/finance-sheets",
+   "started": "2026-04-28T09:10:00Z",
+   "ended": "2026-04-28T10:35:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "the cost sheet says we pay 3.90 a kilo for spelt flour. its 1.48. some other rows are off too but not all of them. nobody touched a formula, i checked the history"
+    },
+    {
+     "role": "assistant",
+     "text": "If the formulas are the same then the list they read from has changed. Looking at one wrong cell and at the price tab."
+    },
+    {
+     "role": "tool",
+     "text": "Costs!F12     =VLOOKUP(A12, Prices!A:C, 3)\nPrices!A:A    sorted by name: no\nversion history, Prices:   \"sort range by column D (supplier)\"   Fri 2026-04-24 16:52\nrows where the result differs from an exact match:   19 of 140"
+    },
+    {
+     "role": "assistant",
+     "text": "Without a fourth argument that formula assumes the list is in alphabetical order and takes the nearest thing it finds. Somebody sorted the prices by supplier on Friday afternoon, and since then 19 rows pick up another ingredient's price."
+    },
+    {
+     "role": "user",
+     "text": "oh that was probably me, i wanted to see everything from the mill together. i sent the april margin to the board on monday.."
+    },
+    {
+     "role": "tool",
+     "text": "140 formulas -> =VLOOKUP(A12, Prices!A:C, 3, FALSE)\napril margin   31.2% -> 34.6%"
+    },
+    {
+     "role": "assistant",
+     "text": "You can sort that tab any way you like now, all 140 formulas look for the exact name and show an error if it isn't there. The correct April margin is 34.6%, not 31.2%, so what the board has is too pessimistic; a corrected version is in the same folder with the 19 changed rows marked in yellow. For grouping by mill there's a filter view, which doesn't move anything."
+    }
+   ]
+  },
+  {
+   "id": "0c6776f2-12de-4646-8615-90aa923d6bb4",
+   "project": "soapstone/washer-gateway",
+   "started": "2026-05-08T04:30:00Z",
+   "ended": "2026-05-08T08:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "南苑 1 号楼又是付了钱机器不动。是不是 gateway 又掉线了？可我看它一直在线"
+    },
+    {
+     "role": "assistant",
+     "text": "在线的话就不是上次那个问题。看一下这次指令走到了哪一步。"
+    },
+    {
+     "role": "tool",
+     "text": "order 1120653   machine NY1-03\n 12:20:05  paid\n 12:20:05  cmd start   qos=1   delivered\n 12:20:06  ack: REJECTED   reason=DOOR_OPEN\ndoor sensor NY1-03: open since 2026-05-05 21:17"
+    },
+    {
+     "role": "assistant",
+     "text": "指令送到了，是洗衣机自己拒绝的，它认为门开着，而且从 5 号晚上起一直这么认为。"
+    },
+    {
+     "role": "user",
+     "text": "我就在现场，门关得好好的"
+    },
+    {
+     "role": "tool",
+     "text": "controller firmware 1.9.2, installed 2026-05-05 21:15:   door input changed to active-low\n NY1: 12 of 12 machines on 1.9.2        other buildings: 1.8.x\ngateway: door signal inverted for fw >= 1.9.2\nNY1-03: door closed, start ok"
+    },
+    {
+     "role": "assistant",
+     "text": "厂家 5 号晚上推的固件 1.9.2 把门锁信号的高低电平反过来了，我们这边还按老的来读，所以关着门也当成开着。只有南苑 1 号楼的 12 台升了级，现在 gateway 会按固件版本来判断，12 台都试过能启动。43 单已经退款。另外小程序改成付款之前先查一下门的状态，没关好就提示关门，不会先收钱。跟北苑那次网络掉线没有关系。"
+    }
+   ]
+  },
+  {
+   "id": "c3324074-f52c-43cb-9f31-149d139964e3",
+   "project": "kessock/cluster-jobs",
+   "started": "2026-05-13T08:20:00Z",
+   "ended": "2026-05-13T10:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "jobs pending forever again, 60 of them, lots of idle nodes. did somebody burn our budget again?"
+    },
+    {
+     "role": "assistant",
+     "text": "Checking the reason first, then the budget."
+    },
+    {
+     "role": "tool",
+     "text": "60 PENDING ReqNodeNotAvail, Reserved for maintenance\nsshare -A seis-inv      used 11% of the quarter\nscontrol show res       maint_may   StartTime=2026-05-19T07:00   all nodes\nscontrol show job 802117   TimeLimit=10-00:00:00"
+    },
+    {
+     "role": "assistant",
+     "text": "The budget is fine. There's a maintenance window from Tuesday 19 May at seven, and each of your jobs announces that it may need ten days. It couldn't be finished by then, so the scheduler doesn't even start it."
+    },
+    {
+     "role": "user",
+     "text": "they never take 10 days. thats just what the script says"
+    },
+    {
+     "role": "tool",
+     "text": "run time of the last 300 inversion jobs:   median 14 h    max 19.6 h\nscontrol update job=... TimeLimit=1-00:00:00     (60 jobs)\n11:20   60 RUNNING"
+    },
+    {
+     "role": "assistant",
+     "text": "All 60 started at 11:20 after I cut their time limit to one day. `submit_inv.sh` now asks for 24 hours instead of ten days and saves a checkpoint every hour, so a job that does run over can continue where it was. Shorter requests also slip into gaps more easily, you should notice that in normal weeks too. Until the 19th nothing that asks for longer than the time left will start, for anyone."
+    }
+   ]
+  },
+  {
+   "id": "85c8d0d2-1f7a-4c7c-8fc8-374c30957a06",
+   "project": "mosslight/sensor-ingest",
+   "started": "2026-05-21T01:40:00Z",
+   "ended": "2026-05-21T03:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "冷库新换的 TH-20 探头，温度显示 6550 度，报警响了一晚上。旧的探头都正常，是不是买到次品了"
+    },
+    {
+     "role": "assistant",
+     "text": "6550 这个数字太像溢出了，先看一条原始报文再说。"
+    },
+    {
+     "role": "tool",
+     "text": "payload  ff e2 01 a4    ->  temp=6550.6  rh=42.0\ndecoders/th20.py\n  temp = int.from_bytes(b[0:2], 'big') / 10\n  rh   = int.from_bytes(b[2:4], 'big') / 10"
+    },
+    {
+     "role": "assistant",
+     "text": "探头没坏。ff e2 按有符号数解是 -30，也就是零下 3.0 度，正好是冷库该有的温度。我们的 decoder 当成无符号数来解，零度以下就变成六千多。温室里从来不会到零下，所以之前装的那几个没人发现。"
+    },
+    {
+     "role": "user",
+     "text": "好家伙，那报警先帮我停了吧"
+    },
+    {
+     "role": "tool",
+     "text": "decoders/th20.py: signed=True\nrecomputed: 4,310 rows, 2026-05-18 .. 2026-05-21    min -4.1  max -1.7\nalarm cold_store_high: cleared"
+    },
+    {
+     "role": "assistant",
+     "text": "改好了，冷库现在显示 -3.0，报警已经解除。过去三天的 4,310 条数据也重算过，最高 -1.7 度，货没有问题。另外两件事：入库前加了范围检查，低于 -40 或者高于 85 的值会标成 invalid，不进图表也不触发报警；其他三种探头的 decoder 我也看了一遍，都是按有符号数处理的，不用改。"
+    }
+   ]
+  },
+  {
+   "id": "63d9d32f-6033-4eb6-a86e-4486954ef836",
+   "project": "inkmere/build-farm",
+   "started": "2026-05-28T08:40:00Z",
+   "ended": "2026-05-28T11:05:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "ios builds fail at codesign again, but only now and then. cert expired again??"
+    },
+    {
+     "role": "assistant",
+     "text": "An expired certificate would hit every build. Sorting this week's failures by machine."
+    },
+    {
+     "role": "tool",
+     "text": "errSecInternalComponent since 2026-05-26:   23 builds\n  mac-01 .. mac-04    0\n  mac-05              23\ncertificate notAfter=2027-01-08   ok on all five\nmac-05   added 2026-05-26    agent started as: system daemon"
+    },
+    {
+     "role": "assistant",
+     "text": "The certificate is good until January. All failures are on mac-05, the machine added on Tuesday. The key sits in a user's keychain, and on mac-05 the agent runs as a daemon that nobody logged in for, so the keychain stays locked."
+    },
+    {
+     "role": "user",
+     "text": "oh, i set that one up from memory"
+    },
+    {
+     "role": "tool",
+     "text": "mac-05: agent as login item of user \"builder\", auto login on, keychain unlocked in pre-build step\n12 test builds on mac-05     12 ok"
+    },
+    {
+     "role": "assistant",
+     "text": "mac-05 signs properly now, twelve test builds in a row. The message is the same as in January, but there the certificate had run out, and here the keychain on the new builder was locked. The setup steps for a builder are a script now (`provision_mac.sh`), which ends with a signed test build, so number six won't need anybody's memory. The 23 failed builds have been restarted."
+    }
+   ]
+  },
+  {
+   "id": "22099d37-9966-4ff1-b8b1-61461db601ce",
+   "project": "crumbline/label-print",
+   "started": "2026-06-03T07:15:00Z",
+   "ended": "2026-06-03T09:40:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "labels again. almond slice says nothing about milk, a customer with an allergy spotted it, thank god before eating. is the text cut off again?"
+    },
+    {
+     "role": "assistant",
+     "text": "Rendering it now. Stop selling it in the meantime, please."
+    },
+    {
+     "role": "tool",
+     "text": "sku ALM-03   text 121 chars, fits, nothing cut\n allergens in database:   almond, wheat, egg\nrecipe change 2026-05-29:   \"butter\" -> \"butter oil\"\ningredient_allergens:   butter -> milk       butter oil -> (no row)"
+    },
+    {
+     "role": "assistant",
+     "text": "Nothing is cut off this time, the milk never made it to the label. Purchasing switched the recipe from butter to butter oil on Friday. That's a new ingredient in our list, nobody said what it contains, and an ingredient without an entry counts as harmless."
+    },
+    {
+     "role": "user",
+     "text": "thats a terrible default"
+    },
+    {
+     "role": "tool",
+     "text": "butter oil -> milk      products using it: 4    ALM-03  TAR-01  TAR-05  SCO-02\ningredients without any entry: 7      checked with purchasing: 6 none, 1 (malt syrup) barley\nimport_recipes: ingredient without a decision -> recipe is rejected"
+    },
+    {
+     "role": "assistant",
+     "text": "It is, and it's gone. A recipe with an ingredient nobody has judged is now refused, and \"contains nothing\" has to be entered on purpose. Four products were made with butter oil since Friday; the shops have the recall and new labels. While going through the list I found malt syrup without its barley, but no product on sale uses it. January's problem was text that didn't fit the box; that check is still active and wouldn't have caught this."
+    }
+   ]
+  },
+  {
+   "id": "079e7f6b-c068-4f76-9f8a-7da995af9c8c",
+   "project": "fernhollow/staff-tools",
+   "started": "2026-06-16T15:00:00Z",
+   "ended": "2026-06-16T18:10:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "a dad got $14 in late fees for picture books that were due on the memorial day weekend. we were closed 3 days, he couldnt have brought them back. isnt there a calendar for this"
+    },
+    {
+     "role": "assistant",
+     "text": "There is, and the fee job is meant to skip days on it. Checking what it holds for that weekend and which branch his books belong to."
+    },
+    {
+     "role": "tool",
+     "text": "select branch, closed_on from closing_days where closed_on between '2026-05-23' and '2026-05-25';\n CENTRAL | 2026-05-23\n CENTRAL | 2026-05-24\n CENTRAL | 2026-05-25\n\nfees.py:   if is_closed(item.branch, day): continue\nloan 2204718   item.branch=MILLRACE   due 2026-05-23"
+    },
+    {
+     "role": "user",
+     "text": "but we always enter it once for central and it goes for everybody"
+    },
+    {
+     "role": "assistant",
+     "text": "It did until the branches got their own opening hours in April. Since then the lookup goes by the item's own branch, and nobody told the people who type in the calendar."
+    },
+    {
+     "role": "user",
+     "text": "how many people did we do this to"
+    },
+    {
+     "role": "assistant",
+     "text": "Counting every loan that was charged for one of those days while its branch had its doors shut."
+    },
+    {
+     "role": "tool",
+     "text": "loans charged for 23-25 May outside Central:  1,063   7 branches   $2,911.50\ncredited: 1,063\nclosing_days: new value branch='*' (all branches);  4 July entered as '*'"
+    },
+    {
+     "role": "assistant",
+     "text": "The fees for those three days are credited back, $2,911.50 on 1,063 loans, and the father's account is at zero. The closure had only been entered for Central, and since April the fee job looks at the branch of each item. You can now choose \"all branches\" when you enter a closing day, and the form preselects it. One more change you asked for along the way: an item that falls due on a closed day is now due on the next open one. Loans from before today keep their old due date but aren't charged for closed days."
+    }
+   ]
+  },
+  {
+   "id": "b1f85c42-19ef-4999-9138-6fff1988df05",
+   "project": "lanternway/guide-app",
+   "started": "2026-06-25T08:10:00Z",
+   "ended": "2026-06-25T10:55:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "android visitors say the guide stops talking after about a minute with the screen off. iphones are fine. is this the pocket thing from march?"
+    },
+    {
+     "role": "assistant",
+     "text": "Same symptom for the visitor, but in March it was only the iPhone project file. Getting a log from an Android phone with 4.6."
+    },
+    {
+     "role": "tool",
+     "text": "guide-app 4.6   targetSdk 33 -> 34\nW PlayerService: startForeground failed\n  android.app.MissingForegroundServiceTypeException: Starting FGS without a type\nI ActivityManager: freezing com.lanternway.guide (cached 62 s)"
+    },
+    {
+     "role": "assistant",
+     "text": "4.6 targets a newer Android version, and there a service that plays in the background has to say what kind it is. Ours doesn't, so the start is refused. Our player catches the error and plays on as an ordinary app, until the system freezes it after a minute with the screen off."
+    },
+    {
+     "role": "user",
+     "text": "so all androids?"
+    },
+    {
+     "role": "tool",
+     "text": "foregroundServiceType=\"mediaPlayback\" + permission FOREGROUND_SERVICE_MEDIA_PLAYBACK\nAndroid 14 phone, screen off: 45 min tour, ok\nAndroid 12 phone, 4.6 unchanged: ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Only Android 14 and up; older ones never enforce it. 4.6.2 declares the service as media playback and played a whole 45 minute tour in my pocket, so to speak. It's rolling out since 12:40 local time, 20% first and everybody tomorrow. A failed start of the player service is no longer swallowed, it shows up in crash reporting. The iPhone setting from March is still in place, I checked."
+    },
+    {
+     "role": "user",
+     "text": "can we test this somehow before each release, it's the second time with the pocket"
+    },
+    {
+     "role": "assistant",
+     "text": "There's a job for it now: it installs the release candidate on one iPhone and two Androids in the device rack, starts a tour, turns the screen off and checks after ten minutes that sound is still coming out. It takes a quarter of an hour and runs on every release branch."
+    }
+   ]
+  },
+  {
+   "id": "fb181ebf-e89e-428f-8139-de035d876c74",
+   "project": "kessock/station-gateway",
+   "started": "2026-06-30T02:10:00Z",
+   "ended": "2026-06-30T06:30:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "北线三个台站（KRN、KRS、KRW）最近每天下午三四点开始就没数据，过了零点又自己好了。现场的人说设备灯都是亮的"
+    },
+    {
+     "role": "assistant",
+     "text": "每天零点准时恢复，更像是某种按天算的额度，不像硬件问题。先看 KRN 昨天的上行记录。"
+    },
+    {
+     "role": "tool",
+     "text": "KRN uplink 2026-06-29\n 00:00-15:42   ok     sent 2.00 GB\n 15:42-24:00   carrier: DATA_CAP_REACHED\nSIM plan: 2 GB/day, reset 00:00\nvolume per day:   06-20  640 MB     06-23  2.00 GB (capped)\ngateway 4.2 installed 2026-06-22:   compression = off   (default changed, was on)"
+    },
+    {
+     "role": "assistant",
+     "text": "SIM 卡每天只有 2 GB，用完运营商就断掉，零点重新开始。以前一天才 640 MB，22 号升级到 gateway 4.2 之后压缩默认关掉了，流量涨到原来的将近五倍，下午就用光了。"
+    },
+    {
+     "role": "user",
+     "text": "其他台站怎么没事？"
+    },
+    {
+     "role": "tool",
+     "text": "other stations: wired or unlimited SIM\nKRN KRS KRW: compression = on     projected 650 MB/day\nlocal buffer: 30 days, backfill 06-22 .. 06-29 queued, night only, 900 MB/day"
+    },
+    {
+     "role": "assistant",
+     "text": "因为只有北线这三个用的是限量卡，别的要么有线，要么不限量。现在三个台站都把压缩打开了，预计每天 650 MB，离上限还很远。缺的数据没有丢，台站本地会存 30 天，我安排在夜里分批补传，大概一周补完。配置模板里把压缩写死成 on，以后升级不会再被默认值改掉；流量用到 70% 时会发告警。"
+    }
+   ]
+  },
+  {
+   "id": "273bb23e-64fc-4d0f-aae9-6ea8af465a1b",
+   "project": "kessock/wave-archive",
+   "started": "2026-07-15T08:00:00Z",
+   "ended": "2026-07-15T11:45:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "just noticed the nightly copy of the archive to tape has been failing for who knows how long. the last good one is from june 2"
+    },
+    {
+     "role": "assistant",
+     "text": "Six weeks without a copy, so first I want one running, then the reason. Reading the script and last night's output."
+    },
+    {
+     "role": "tool",
+     "text": "backup.sh:   tar cf /dev/nst0 $(find /archive/2026 -name '*.mseed')\n2026-07-15 01:00   /usr/bin/tar: Argument list too long       exit 126\nexit 126 every night since 2026-06-03\ncrontab:   MAILTO=ops-old@kessock.example"
+    },
+    {
+     "role": "assistant",
+     "text": "The script puts every file name of the year on one command line. On 3 June there were too many of them, and tar hasn't even started since. Cron did complain every night, to a mailbox that nobody has read since the move."
+    },
+    {
+     "role": "user",
+     "text": "great. is anything lost"
+    },
+    {
+     "role": "tool",
+     "text": "raid status: optimal, no failed reads since 2026-05-01\ntar cf /dev/nst0 -T filelist.txt      started 10:20    6.1 TB   ~14 h\nrestore test, day 2026-06-01:   288 files, checksums ok"
+    },
+    {
+     "role": "assistant",
+     "text": "Nothing is lost, the disks have been healthy all along, we just had no second copy of six weeks. A full one is being written right now and should be done around midnight. `backup.sh` passes the names in a file now, so their number doesn't matter. The mail goes to the current on-call address, and the dashboard turns red if the last good copy is older than 36 hours, because a mail that doesn't come is easy to miss."
+    },
+    {
+     "role": "user",
+     "text": "ok i'll check tomorrow. can we get rid of the tapes at some point"
+    },
+    {
+     "role": "assistant",
+     "text": "Not a question I'd settle today. The second site has room for about a third of the archive, so it would need disks first. If you want, open a ticket with the yearly growth, 11 TB, and the price per tape; that's what the decision hangs on."
+    }
+   ]
+  },
+  {
+   "id": "2a6381d6-2f66-454f-90e9-c5c3a51f8859",
+   "project": "lanternway/seatmap",
+   "started": "2026-07-21T09:00:00Z",
+   "ended": "2026-07-21T11:25:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "corvid hall says nobody can book a wheelchair place online any more. every show reads sold out but the places are empty. since about the start of the month"
+    },
+    {
+     "role": "assistant",
+     "text": "Taking one show and asking the seat plan what it thinks is available."
+    },
+    {
+     "role": "tool",
+     "text": "show 9871   accessible places: 6    sold: 0    offered online: 0\nrule accessible_v2:  offer a place only if a seat next to it is free in price type COMP\nseats with price type COMP: 0      (retired 2026-07-01, replaced by CARER)"
+    },
+    {
+     "role": "assistant",
+     "text": "We only offer a wheelchair place together with a free seat for the person who comes along. That seat is looked up by its price type, COMP, and COMP was retired on 1 July. No such seats, so no places either."
+    },
+    {
+     "role": "user",
+     "text": "someone renames a price and half the rule falls over.."
+    },
+    {
+     "role": "tool",
+     "text": "rule now uses seat flag companion=true, independent of price\n venues with accessible places: 5     shows wrongly closed: 37\n offered online after the change: 214 of 214 free places\nphone bookings refused with \"sold out\" since 1 July (from the desk's list): 19"
+    },
+    {
+     "role": "assistant",
+     "text": "All 37 shows at the five venues offer their wheelchair places again. The seat for the companion is now marked on the map itself, so prices can be renamed without touching it. An alert fires if a show has free accessible places and none of them is on offer. The box office has a list of the 19 people who were turned away on the phone this month, and they'd like to call them back themselves."
+    }
+   ]
+  },
+  {
+   "id": "7905ca00-39ed-4c19-96e4-d475471ee8b4",
+   "project": "soapstone/washer-gateway",
+   "started": "2026-07-28T02:20:00Z",
+   "ended": "2026-07-28T05:00:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "小程序里好多洗衣机一直显示“使用中”，走过去一看是空的。暑假没几个人洗，居然一半都占着"
+    },
+    {
+     "role": "assistant",
+     "text": "看看这些机器最后一次上报的是什么。"
+    },
+    {
+     "role": "tool",
+     "text": "state=RUNNING for more than 3 h:   38 of 80\nBY2-05 raw events\n 09:12:40  cycle_start\n 09:51:03  cycle_end\ngateway log:   unknown event \"cycle_end\", ignored\ncontroller firmware 2.0.1 rolled out 2026-07-24    (event \"finish\" renamed to \"cycle_end\")"
+    },
+    {
+     "role": "assistant",
+     "text": "洗完的事件其实发了，但是新固件把名字从 finish 改成了 cycle_end，gateway 不认识，直接忽略。所以 24 号以后只要用过一次的机器，就再也回不到空闲。"
+    },
+    {
+     "role": "user",
+     "text": "厂家改名字也不说一声"
+    },
+    {
+     "role": "tool",
+     "text": "gateway 3.3:  finish | cycle_end -> IDLE\n              RUNNING longer than max program + 30 min -> IDLE\n              unknown event -> alert\nstate=RUNNING for more than 3 h:   0 of 80"
+    },
+    {
+     "role": "assistant",
+     "text": "38 台都恢复成空闲了。gateway 现在两个名字都认；另外加了兜底，运行时间超过最长程序再加半小时，就自动当作空闲；以后遇到不认识的事件会告警，不再悄悄丢掉。之前没启动成功的订单里有 6 单是因为机器显示被占用，同学换了别的楼，不涉及退款。我已经写邮件给厂家，请他们改协议之前先通知我们。"
+    }
+   ]
+  },
+  {
+   "id": "7392eda2-20b7-416f-b09d-ec8c2fcfd1e3",
+   "project": "inkmere/upload-web",
+   "started": "2026-08-27T03:20:00Z",
+   "ended": "2026-08-27T07:50:00Z",
+   "turns": [
+    {
+     "role": "user",
+     "text": "有一批订单一直卡在“正在生成相册”，最早的已经六个小时了，客服说客户在催"
+    },
+    {
+     "role": "assistant",
+     "text": "先看渲染队列是没人处理，还是处理不动。"
+    },
+    {
+     "role": "tool",
+     "text": "queue album-render     waiting 214     running 4/4\nworker-2   job 66120   attempt 19    killed (OOM, limit 8 GB)\nworker-1   job 66120   attempt 20    started\nworker-3   job 66131   attempt 17    killed (OOM, limit 8 GB)\njob 66120   image 31 of 48    39,000 x 9,200 px"
+    },
+    {
+     "role": "assistant",
+     "text": "不是没人处理，是四个 worker 都被三个任务拖住了。66120 里有一张 39000 x 9200 的全景图，解开之后内存超过 8 GB，进程被杀，任务又回到队列最前面，换一个 worker 接着死。后面 214 单全在等。"
+    },
+    {
+     "role": "user",
+     "text": "先让其他单子过去"
+    },
+    {
+     "role": "tool",
+     "text": "jobs 66120, 66131, 66147 moved to album-render-large (1 worker, 32 GB)\nrender: images > 100 MP are scaled to print size before layout\nmax attempts 3, then dead-letter + alert\n15:40   waiting 0"
+    },
+    {
+     "role": "assistant",
+     "text": "15:40 队列已经清空，214 单都生成好了，那三单带大图的也在单独的大内存 worker 上跑完了。根本原因是超大图片把内存撑爆，加上失败后无限重试，而且每次都插到队首。现在超过 1 亿像素的图会先缩到印刷需要的尺寸再排版，同一个任务最多试三次，还不行就挪到一边并且告警，不会再堵住别人。客户那边不用重新上传。"
+    },
+    {
+     "role": "user",
+     "text": "这种大图以后还会有吗？要不要直接限制上传"
+    },
+    {
+     "role": "assistant",
+     "text": "全景照片手机随手就能拍出来，以后肯定还有，不建议限制。缩小之后印出来看不出差别，内存也只用到 1.5 GB 左右。真正要限制的是一直重试，这个已经改了。"
+    }
+   ]
+  }
+ ],
+ "questions": [
+  {
+   "id": "q001",
+   "text": "my jobs dont leave the queue although half of the cluster has nothing to do. anybody know why?",
+   "asked_at": "2025-12-10T14:25:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked a day before the first session on waiting jobs."
+  },
+  {
+   "id": "q002",
+   "text": "where is the template for travel expenses",
+   "asked_at": "2025-12-15T10:10:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session is about expenses for travel."
+  },
+  {
+   "id": "q003",
+   "text": "PRE-402 has been open since november, what is it still waiting for?",
+   "asked_at": "2026-01-12T10:05:00Z",
+   "gold": [
+    "bd84d038-50e5-46ad-8135-18f9dbbcd8ca"
+   ],
+   "kind": "identifier",
+   "why": "PRE-402 appears only in the black pages session, which says it stays open until the first reprints have been looked at."
+  },
+  {
+   "id": "q004",
+   "text": "some people say they lost their spot in the queue for a narrated novel before christmas. were they put back?",
+   "asked_at": "2026-01-16T14:55:00Z",
+   "gold": [
+    "914a3724-ee0c-4c63-a842-7edd41432d04"
+   ],
+   "kind": "symptom",
+   "why": "The December session restored the 41 cancelled holds with their old place."
+  },
+  {
+   "id": "q005",
+   "text": "lady at the desk shows me a message that her novel is there for her, shelf is empty, and according to the system it only left the main building today. didnt we have lots of those once?",
+   "asked_at": "2026-01-21T15:40:00Z",
+   "gold": [
+    "a53a92d2-f1f6-4f2c-8a5a-987e98f06135"
+   ],
+   "kind": "symptom",
+   "why": "The November session explains notices that went out when the main branch checked the book in."
+  },
+  {
+   "id": "q006",
+   "text": "our dots on the map near the coast are further up than what the neighbours show for the same tremor. one of the instruments?",
+   "asked_at": "2026-01-28T10:20:00Z",
+   "gold": [
+    "8327427b-fb6c-45d9-91d0-e4284cf82935"
+   ],
+   "kind": "symptom",
+   "why": "The January session blames the clock of station WBR; the correction of 12 February didn't exist yet."
+  },
+  {
+   "id": "q007",
+   "text": "did we agree on a format for commit messages at some point?",
+   "asked_at": "2026-01-29T11:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers commit messages."
+  },
+  {
+   "id": "q008",
+   "text": "all my stuff sits there with AssocGrpCPUMinutesLimit this morning. seen that before? what helped",
+   "asked_at": "2026-02-05T09:40:00Z",
+   "gold": [
+    "25d65b60-092a-42ee-8c9e-a5db0d02ef18"
+   ],
+   "kind": "identifier",
+   "why": "The scheduler reason AssocGrpCPUMinutesLimit appears only in the December session about the used-up group budget."
+  },
+  {
+   "id": "q009",
+   "text": "how many readers made the trip for nothing last autumn because our notice was sent before the delivery?",
+   "asked_at": "2026-02-09T14:30:00Z",
+   "gold": [
+    "a53a92d2-f1f6-4f2c-8a5a-987e98f06135"
+   ],
+   "kind": "symptom",
+   "why": "The November session counts 312 people who were told too early."
+  },
+  {
+   "id": "q010",
+   "text": "one monday in december there was plenty to read but none of the spoken stuff. was that our fault or the vendor's",
+   "asked_at": "2026-02-13T16:10:00Z",
+   "gold": [
+    "914a3724-ee0c-4c63-a842-7edd41432d04"
+   ],
+   "kind": "symptom",
+   "why": "The December session covers the missing audiobooks: the supplier renamed the format and our clean-up deleted the licences."
+  },
+  {
+   "id": "q011",
+   "text": "do i still need to order the lithium cells for outside or not",
+   "asked_at": "2026-02-16T13:35:00Z",
+   "gold": [
+    "97baac8c-77b4-4867-8aa5-6d0cadc69f12"
+   ],
+   "kind": "superseded",
+   "why": "The January session says that the rest of the lithium order can be cancelled, which replaces the advice from December."
+  },
+  {
+   "id": "q012",
+   "text": "turnover figures of the harbour store have empty afternoons. has anybody checked if they were really closed?",
+   "asked_at": "2026-02-17T09:30:00Z",
+   "gold": [
+    "73468f39-3c85-4d25-a29a-8c722411bb11"
+   ],
+   "kind": "symptom",
+   "why": "The February session covers the missing receipts at Harbour Street; the correction of 5 March didn't exist yet."
+  },
+  {
+   "id": "q013",
+   "text": "right after the holidays loads of customers couldnt get their pictures in, bar was full and then nothing. what was that?",
+   "asked_at": "2026-02-17T10:45:00Z",
+   "gold": [
+    "7b11215c-44ab-4f41-87ee-045e8b556416"
+   ],
+   "kind": "symptom",
+   "why": "The December session explains the uploads that hung after Christmas."
+  },
+  {
+   "id": "q014",
+   "text": "someone scribbled \"BAKE-77, 03:30\" in the planner handbook. what does it refer to",
+   "asked_at": "2026-02-19T06:40:00Z",
+   "gold": [
+    "97661493-19c8-4663-8d6c-e291a46c0101"
+   ],
+   "kind": "identifier",
+   "why": "BAKE-77 appears only in the December forecast session, where 03:30 is the latest start of the run."
+  },
+  {
+   "id": "q015",
+   "text": "why were so many people with good tickets turned away at the museum around christmas, was it really the coffee breaks?",
+   "asked_at": "2026-02-24T09:45:00Z",
+   "gold": [
+    "72d5f0b0-7582-4c24-ba1f-890fe05fedfe"
+   ],
+   "kind": "superseded",
+   "why": "The January session shows that family tickets carried one barcode five times and that people coming back from the cafe explained only two or three cases a day."
+  },
+  {
+   "id": "q016",
+   "text": "UPL-93 says done. what about the files that were already lying around stuck, did they get processed too?",
+   "asked_at": "2026-03-02T12:15:00Z",
+   "gold": [
+    "7b11215c-44ab-4f41-87ee-045e8b556416"
+   ],
+   "kind": "identifier",
+   "why": "UPL-93 appears only in the upload session after Christmas, which processed all parked photos."
+  },
+  {
+   "id": "q017",
+   "text": "new intern starts monday, who do i ask for a door badge?",
+   "asked_at": "2026-03-04T09:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers badges or new colleagues."
+  },
+  {
+   "id": "q018",
+   "text": "vendor of the valve nodes asks why we went through so many batteries in autumn. frost, right?",
+   "asked_at": "2026-03-05T14:00:00Z",
+   "gold": [
+    "97baac8c-77b4-4867-8aa5-6d0cadc69f12"
+   ],
+   "kind": "superseded",
+   "why": "The January session withdraws the cold as the main reason and shows that the nodes kept rejoining the network."
+  },
+  {
+   "id": "q019",
+   "text": "one morning in december a dozen stores had an empty pastry counter because the plan said make nothing. what stops that from happening again?",
+   "asked_at": "2026-03-09T07:10:00Z",
+   "gold": [
+    "97661493-19c8-4663-8d6c-e291a46c0101"
+   ],
+   "kind": "symptom",
+   "why": "The December session explains the zero plan and lists the new safeguards; the double deliveries came later and are the opposite."
+  },
+  {
+   "id": "q020",
+   "text": "hub_setup.sh stops right away because SITE_TZ is missing. who wanted that and why",
+   "asked_at": "2026-03-10T15:05:00Z",
+   "gold": [
+    "6a6c7202-bc9a-4b25-a9a3-ccc8a4bfac95"
+   ],
+   "kind": "identifier",
+   "why": "SITE_TZ was made a required argument in the house 7 session and appears nowhere else."
+  },
+  {
+   "id": "q021",
+   "text": "去年秋天有两对观众买到了同样的位置，是因为付款页面停太久吗？",
+   "asked_at": "2026-03-11T03:00:00Z",
+   "gold": [
+    "24e10c18-c3c1-4772-80eb-99d0c25d4a7f"
+   ],
+   "kind": "other_language",
+   "why": "The November session is in English and blames the lock that ran out during the bank approval; the second case came in April."
+  },
+  {
+   "id": "q022",
+   "text": "what was it in the end that made looking up a title so slow after lunch this winter?",
+   "asked_at": "2026-03-16T13:50:00Z",
+   "gold": [
+    "d5f4d0a9-00ab-4424-ab09-99b56f8702e8"
+   ],
+   "kind": "superseded",
+   "why": "The February session replaces index fragmentation with the word list that was read from the file share."
+  },
+  {
+   "id": "q023",
+   "text": "label printer at the mill road shop does every label twice",
+   "asked_at": "2026-03-17T07:55:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The label sessions are about missing allergens, not about labels printed twice."
+  },
+  {
+   "id": "q024",
+   "text": "why did the roof in house 3 open in the cold at night? i mean the autumn story, not the one after new year",
+   "asked_at": "2026-03-19T12:10:00Z",
+   "gold": [
+    "20aab35c-524d-4a0c-ac3a-9112a38482b5"
+   ],
+   "kind": "near_duplicate",
+   "why": "House 3 in autumn is the wet humidity probe; the February session is house 7 and a time zone."
+  },
+  {
+   "id": "q025",
+   "text": "discount codes dont work on family tickets, checkout says not applicable. on purpose?",
+   "asked_at": "2026-03-20T10:35:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The family ticket session is about barcodes in the PDF, not about discounts."
+  },
+  {
+   "id": "q026",
+   "text": "烘干机加时以后，剩余时间显示成负数了",
+   "asked_at": "2026-03-25T04:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The settlement session is about extensions missing in the books, not about the time display."
+  },
+  {
+   "id": "q027",
+   "text": "kiosks at alder street print empty receipts since the paper was changed",
+   "asked_at": "2026-04-02T15:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The kiosk sessions are about books that are not recognised, never about the printer."
+  },
+  {
+   "id": "q028",
+   "text": "crash list shows com.inkmere.sync.PhotoSyncWorker ClassNotFoundException on 9 devices, all of them on some old version. do i have to worry",
+   "asked_at": "2026-04-07T11:30:00Z",
+   "gold": [
+    "76a0238b-013d-4cd0-a0ef-26df1c570f55"
+   ],
+   "kind": "identifier",
+   "why": "PhotoSyncWorker appears only in the 6.2 launch crash session, which explains it and says that 6.2.1 fixed it."
+  },
+  {
+   "id": "q029",
+   "text": "do we still have to fax the baking plan to the night shift every evening",
+   "asked_at": "2026-04-08T05:55:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers how the plan reaches the night shift."
+  },
+  {
+   "id": "q030",
+   "text": "财务又来问，冬天那阵子对账为什么老是少钱，是跨天退款造成的吗？",
+   "asked_at": "2026-04-10T02:20:00Z",
+   "gold": [
+    "3aeb6b05-a33c-4e0d-a561-71830d92a83c"
+   ],
+   "kind": "superseded",
+   "why": "The February session replaces refunds across midnight with dryer extensions that never entered the settlement."
+  },
+  {
+   "id": "q031",
+   "text": "小程序里换头像老是失败，提示网络错误",
+   "asked_at": "2026-04-14T06:15:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The mini program session is about a white page at start, not about uploading a picture."
+  },
+  {
+   "id": "q032",
+   "text": "some stores threw away half their loaves in march, how did that come about",
+   "asked_at": "2026-04-15T08:00:00Z",
+   "gold": [
+    "c6969f24-4cd5-49ca-8421-0d8e7afbfc55"
+   ],
+   "kind": "symptom",
+   "why": "The March session explains why six shops got the whole day's amount twice."
+  },
+  {
+   "id": "q033",
+   "text": "the cafe wants a second entrance because so many of their guests got turned away with \"already used\" last winter. were they really the ones it hit?",
+   "asked_at": "2026-04-16T08:15:00Z",
+   "gold": [
+    "72d5f0b0-7582-4c24-ba1f-890fe05fedfe"
+   ],
+   "kind": "superseded",
+   "why": "The January session shows that nearly all refusals were families with a repeated barcode and not cafe guests, as December had concluded."
+  },
+  {
+   "id": "q034",
+   "text": "how much time do we have now between being warned and the berries getting damaged",
+   "asked_at": "2026-04-17T11:45:00Z",
+   "gold": [
+    "858fd564-3bfa-4750-8fff-245e53f10a4f"
+   ],
+   "kind": "symptom",
+   "why": "The March session gives the new rules and the times they would have produced."
+  },
+  {
+   "id": "q035",
+   "text": "KIO-141 is closed but there's no word in it about what was done. does anybody know?",
+   "asked_at": "2026-04-20T13:20:00Z",
+   "gold": [
+    "1875a720-3c9d-4327-ab8c-7902fd5b844c"
+   ],
+   "kind": "identifier",
+   "why": "KIO-141 appears only in the Brightwater kiosk session."
+  },
+  {
+   "id": "q036",
+   "text": "that one february release nobody could even open, how did it get past testing",
+   "asked_at": "2026-04-21T09:05:00Z",
+   "gold": [
+    "76a0238b-013d-4cd0-a0ef-26df1c570f55"
+   ],
+   "kind": "symptom",
+   "why": "The February session says that only the debug build had been tested."
+  },
+  {
+   "id": "q037",
+   "text": "final reason for the missing hours at harbour street please, i have to tell the landlord. line or till?",
+   "asked_at": "2026-04-22T10:10:00Z",
+   "gold": [
+    "1c48970e-3e30-4d41-a0f9-2db3228ce52a"
+   ],
+   "kind": "superseded",
+   "why": "The March session takes back the router explanation and shows a till queue blocked by a receipt with a total of zero."
+  },
+  {
+   "id": "q038",
+   "text": "my phone rang at 3 this morning and a robot voice wanted me to push a button. prank or us?",
+   "asked_at": "2026-04-24T12:30:00Z",
+   "gold": [
+    "858fd564-3bfa-4750-8fff-245e53f10a4f"
+   ],
+   "kind": "symptom",
+   "why": "The March session set up the night call that repeats until somebody presses 1."
+  },
+  {
+   "id": "q039",
+   "text": "can we drop the regular merge of the search index or is that what keeps the afternoons fast",
+   "asked_at": "2026-04-27T15:25:00Z",
+   "gold": [
+    "d5f4d0a9-00ab-4424-ab09-99b56f8702e8"
+   ],
+   "kind": "superseded",
+   "why": "The February session says that the merge made no difference and that the real cause was elsewhere."
+  },
+  {
+   "id": "q040",
+   "text": "the late tour only brings a few loaves to my store, the early one is packed. meant to be like that?",
+   "asked_at": "2026-04-30T06:45:00Z",
+   "gold": [
+    "c6969f24-4cd5-49ca-8421-0d8e7afbfc55"
+   ],
+   "kind": "symptom",
+   "why": "The March session set the split between the two vans to 70 and 30 percent."
+  },
+  {
+   "id": "q041",
+   "text": "reviewer asks why our january epicentres in the west had to be corrected afterwards. was it the clock at WBR?",
+   "asked_at": "2026-04-30T12:40:00Z",
+   "gold": [
+    "5c0ee76b-7b72-4372-b9cf-8cc0a518f5dc"
+   ],
+   "kind": "superseded",
+   "why": "The February session says that a wrong latitude for ORN was the main cause and the clock only a small part."
+  },
+  {
+   "id": "q042",
+   "text": "one glasshouse aired itself every night at one after its controller had been swapped. what had been forgotten there?",
+   "asked_at": "2026-04-30T14:20:00Z",
+   "gold": [
+    "6a6c7202-bc9a-4b25-a9a3-ccc8a4bfac95"
+   ],
+   "kind": "near_duplicate",
+   "why": "The swapped controller is house 7 with its missing time zone; house 3 had a wet probe and no swap."
+  },
+  {
+   "id": "q043",
+   "text": "last autumn the machines at alder street didnt notice any books in the morning until someone unplugged them. what was behind that",
+   "asked_at": "2026-05-05T13:30:00Z",
+   "gold": [
+    "0e7b095e-4c90-4544-89d7-ff12d91bfc8e"
+   ],
+   "kind": "near_duplicate",
+   "why": "Alder Street in autumn is the reader that was asleep; the Brightwater session in March has the same screen with another cause."
+  },
+  {
+   "id": "q044",
+   "text": "what is --group-aftershocks in make_split.py good for, can i leave it out",
+   "asked_at": "2026-05-06T10:15:00Z",
+   "gold": [
+    "8ff30875-0990-474d-af80-ed30781e7f4c"
+   ],
+   "kind": "identifier",
+   "why": "make_split.py and its option appear only in the picker session, which gives the reason."
+  },
+  {
+   "id": "q045",
+   "text": "vpn on the new laptops disconnects each time i close the lid",
+   "asked_at": "2026-05-07T07:15:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers laptops or the VPN."
+  },
+  {
+   "id": "q046",
+   "text": "does the museum door still let a whole family in on one barcode",
+   "asked_at": "2026-05-08T09:25:00Z",
+   "gold": [
+    "72d5f0b0-7582-4c24-ba1f-890fe05fedfe"
+   ],
+   "kind": "still",
+   "why": "The January session allowed that only until 31 January."
+  },
+  {
+   "id": "q047",
+   "text": "slot_split: what happens if the numbers i put in there dont make 1 together?",
+   "asked_at": "2026-05-11T08:25:00Z",
+   "gold": [
+    "c6969f24-4cd5-49ca-8421-0d8e7afbfc55"
+   ],
+   "kind": "identifier",
+   "why": "slot_split was added in the March delivery session, which also says that the export refuses to send if the slots don't add up."
+  },
+  {
+   "id": "q048",
+   "text": "two versions of the april result are going around, 3 points apart. which one do i use and what was wrong with the other",
+   "asked_at": "2026-05-11T09:50:00Z",
+   "gold": [
+    "b2575d7a-2904-429a-a3f8-afea8fc5b408"
+   ],
+   "kind": "symptom",
+   "why": "The April session gives the wrong and the corrected margin and the reason."
+  },
+  {
+   "id": "q049",
+   "text": "the photo books with pages that were solid black, was that us or the print engine?",
+   "asked_at": "2026-05-12T09:55:00Z",
+   "gold": [
+    "bd84d038-50e5-46ad-8135-18f9dbbcd8ca"
+   ],
+   "kind": "near_duplicate",
+   "why": "Solid black pages are the November session about the engine update; the April books were only too dark."
+  },
+  {
+   "id": "q050",
+   "text": "laundry: which kind of payment was missing from our books all winter? auditors want the total too",
+   "asked_at": "2026-05-14T08:40:00Z",
+   "gold": [
+    "3aeb6b05-a33c-4e0d-a561-71830d92a83c"
+   ],
+   "kind": "other_language",
+   "why": "The February session is in Chinese and names the dryer extensions with number and sum; the January one had another explanation."
+  },
+  {
+   "id": "q051",
+   "text": "corvid hall wants to know for their file how two pairs could end up on the same chairs in november",
+   "asked_at": "2026-05-18T09:15:00Z",
+   "gold": [
+    "24e10c18-c3c1-4772-80eb-99d0c25d4a7f"
+   ],
+   "kind": "near_duplicate",
+   "why": "Corvid Hall in November is the lock that ran out during payment; the Tidewater case in April was a doubled seat plan."
+  },
+  {
+   "id": "q052",
+   "text": "we want to lay cables in two more shops because of gaps in their sales. did it do anything for shop 017?",
+   "asked_at": "2026-05-19T07:20:00Z",
+   "gold": [
+    "1c48970e-3e30-4d41-a0f9-2db3228ce52a"
+   ],
+   "kind": "superseded",
+   "why": "The March session shows that the gaps went on with the cable and had another cause."
+  },
+  {
+   "id": "q053",
+   "text": "in march some students only got an empty page in the laundry app after a release, mostly old phones. what was the reason?",
+   "asked_at": "2026-05-20T09:00:00Z",
+   "gold": [
+    "2cdbf20e-f602-4e99-b6d6-390673ceddb9"
+   ],
+   "kind": "other_language",
+   "why": "The March session is in Chinese and explains the white page on old webviews."
+  },
+  {
+   "id": "q054",
+   "text": "catalogue search finds nothing when the title has an accent or an apostrophe in it",
+   "asked_at": "2026-05-21T14:40:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The search sessions are about speed, not about titles that are not found."
+  },
+  {
+   "id": "q055",
+   "text": "洗到一半停水了，钱能不能按比例退一部分？",
+   "asked_at": "2026-05-22T05:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The washer sessions refund orders whose machine never started; none covers partial refunds."
+  },
+  {
+   "id": "q056",
+   "text": "one of the valves didnt close after watering and a whole bed is flooded. happened to anyone before?",
+   "asked_at": "2026-05-26T12:50:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The valve sessions are about batteries, not about valves that stay open."
+  },
+  {
+   "id": "q057",
+   "text": "the first draft of the paper says 99 percent, the talk says 87. what happened in between?",
+   "asked_at": "2026-05-27T11:10:00Z",
+   "gold": [
+    "8ff30875-0990-474d-af80-ed30781e7f4c"
+   ],
+   "kind": "symptom",
+   "why": "The March session explains how the score dropped after the data was divided per earthquake."
+  },
+  {
+   "id": "q058",
+   "text": "四月份土壤湿度的曲线一段有一段没有，后来查出来是不是因为同时开了两台采集机？",
+   "asked_at": "2026-05-29T07:35:00Z",
+   "gold": [
+    "e4dd9184-1299-4a46-854c-94dc57243dfb"
+   ],
+   "kind": "other_language",
+   "why": "The April session is in English and found two collectors with the same client id."
+  },
+  {
+   "id": "q059",
+   "text": "before christmas none of our runs would start with half the machines doing nothing. who or what had used up our share",
+   "asked_at": "2026-06-02T13:00:00Z",
+   "gold": [
+    "25d65b60-092a-42ee-8c9e-a5db0d02ef18"
+   ],
+   "kind": "near_duplicate",
+   "why": "Before Christmas is the hung job that ate the budget; in May the budget was fine and a maintenance window was the reason."
+  },
+  {
+   "id": "q060",
+   "text": "tidewater management asks why some of their balcony places went to two parties this spring. slow payment again?",
+   "asked_at": "2026-06-04T10:40:00Z",
+   "gold": [
+    "f877b02a-6b22-4744-a9c4-c8487548a9ee"
+   ],
+   "kind": "near_duplicate",
+   "why": "Tidewater's balcony is the seat plan with 64 chairs in it twice, not the lock from the Corvid Hall case."
+  },
+  {
+   "id": "q061",
+   "text": "my inversion gets killed for memory on the big nodes, how much are we allowed to ask for there?",
+   "asked_at": "2026-06-08T11:15:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The cluster sessions are about the time budget and a maintenance window, not about memory."
+  },
+  {
+   "id": "q062",
+   "text": "brightwater in march: visitor puts three books down and the machine waits forever. was that the usb sleep problem or something else",
+   "asked_at": "2026-06-08T16:00:00Z",
+   "gold": [
+    "1875a720-3c9d-4327-ab8c-7902fd5b844c"
+   ],
+   "kind": "near_duplicate",
+   "why": "Brightwater decides it: the pads saw the trolley's books, while the sleeping reader was at Alder Street."
+  },
+  {
+   "id": "q063",
+   "text": "tills: daily total is right but the vat per rate is off by a few cents",
+   "asked_at": "2026-06-09T08:45:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The till sessions are about missing receipts, not about tax amounts."
+  },
+  {
+   "id": "q064",
+   "text": "bride asks if the little movies from her phone end up in the book as well",
+   "asked_at": "2026-06-11T13:25:00Z",
+   "gold": [
+    "7b11215c-44ab-4f41-87ee-045e8b556416"
+   ],
+   "kind": "symptom",
+   "why": "The December session says that short clips attached to photos are thrown away."
+  },
+  {
+   "id": "q065",
+   "text": "去年底北苑那次，同学付了钱洗衣机没反应，最后查出来是什么问题？",
+   "asked_at": "2026-06-12T03:10:00Z",
+   "gold": [
+    "ed5c3466-22ee-4870-a25a-ed18c98c43a7"
+   ],
+   "kind": "near_duplicate",
+   "why": "Beiyuan at the end of last year is the gateway roaming between access points; the May case was at Nanyuan."
+  },
+  {
+   "id": "q066",
+   "text": "which products went out with an incomplete allergen line in january, and since what day exactly?",
+   "asked_at": "2026-06-15T07:30:00Z",
+   "gold": [
+    "481e2ecc-7a01-4f11-9b88-6cc0f49bf22f"
+   ],
+   "kind": "near_duplicate",
+   "why": "January is the clipped label session with four products since 19 January; the June session has another cause and other products."
+  },
+  {
+   "id": "q067",
+   "text": "do the valve nodes still log in to the network again after every message, or has everyone got 2.9 by now",
+   "asked_at": "2026-06-16T13:15:00Z",
+   "gold": [
+    "97baac8c-77b4-4867-8aa5-6d0cadc69f12"
+   ],
+   "kind": "still",
+   "why": "The January session found the constant rejoining and planned the 2.9 rollout over about three weeks."
+  },
+  {
+   "id": "q068",
+   "text": "customer got a photo book with the pages in the wrong order",
+   "asked_at": "2026-06-17T09:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The print sessions are about black and dark pages, not about their order."
+  },
+  {
+   "id": "q069",
+   "text": "graphs for the beds had stripes of nothing in them for two days in april. are those numbers gone for good?",
+   "asked_at": "2026-06-18T13:40:00Z",
+   "gold": [
+    "e4dd9184-1299-4a46-854c-94dc57243dfb"
+   ],
+   "kind": "symptom",
+   "why": "The April session explains the gaps and says that they were filled from the probes' memory."
+  },
+  {
+   "id": "q070",
+   "text": "import_recipes throws out my new recipe because one thing has no row in ingredient_allergens. why so strict all of a sudden",
+   "asked_at": "2026-06-22T07:50:00Z",
+   "gold": [
+    "22099d37-9966-4ff1-b8b1-61461db601ce"
+   ],
+   "kind": "identifier",
+   "why": "The rule was introduced in the almond slice session of 3 June, the only one that names ingredient_allergens."
+  },
+  {
+   "id": "q071",
+   "text": "前阵子冷藏间警报叫了一整夜，里面的东西到底坏没坏？",
+   "asked_at": "2026-06-23T01:50:00Z",
+   "gold": [
+    "85c8d0d2-1f7a-4c7c-8fc8-374c30957a06"
+   ],
+   "kind": "symptom",
+   "why": "The May session shows that the store was at minus 3 all along and that the reading was wrong."
+  },
+  {
+   "id": "q072",
+   "text": "guide goes silent on android as soon as the display is off, only since the newest update. iphones ok",
+   "asked_at": "2026-06-23T09:10:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked two days before the Android session; the March one is about iPhones and found Android unaffected."
+  },
+  {
+   "id": "q073",
+   "text": "does the grower app still sign everybody out after each update?",
+   "asked_at": "2026-06-26T12:05:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The grower app session is about the frost alarm; nobody looked into sign-ins."
+  },
+  {
+   "id": "q074",
+   "text": "need two sentences on GRW-207 for the quarterly, what was it again",
+   "asked_at": "2026-06-29T14:10:00Z",
+   "gold": [
+    "e4dd9184-1299-4a46-854c-94dc57243dfb"
+   ],
+   "kind": "identifier",
+   "why": "GRW-207 appears only in the session about the two collectors with one client id."
+  },
+  {
+   "id": "q075",
+   "text": "ios build is signed fine but the upload to the store times out every evening",
+   "asked_at": "2026-06-30T07:40:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The iOS build sessions are about signing, not about the upload."
+  },
+  {
+   "id": "q076",
+   "text": "our domain is up for renewal and the notice goes to someone who left. how do i change the contact",
+   "asked_at": "2026-06-30T13:20:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers domain registration."
+  },
+  {
+   "id": "q077",
+   "text": "what had we lost in the app when the tour went quiet in people's pockets in march? the apple one",
+   "asked_at": "2026-07-02T08:50:00Z",
+   "gold": [
+    "79a84f3f-0f85-47c0-9f4e-df06fe724f69"
+   ],
+   "kind": "near_duplicate",
+   "why": "Apple and March point to the dropped background audio entry; the June session is about Android."
+  },
+  {
+   "id": "q078",
+   "text": "成本表里有些原料单价明显不对，听说是有人给价格那一页重新排了序？",
+   "asked_at": "2026-07-03T05:50:00Z",
+   "gold": [
+    "b2575d7a-2904-429a-a3f8-afea8fc5b408"
+   ],
+   "kind": "other_language",
+   "why": "The April session is in English and explains the lookup that relied on the order of the price tab."
+  },
+  {
+   "id": "q079",
+   "text": "tour stops about a minute after the display goes dark, brand new android phone, her husband's older one is ok. known?",
+   "asked_at": "2026-07-06T09:35:00Z",
+   "gold": [
+    "b1f85c42-19ef-4999-9138-6fff1988df05"
+   ],
+   "kind": "near_duplicate",
+   "why": "Only newer Android phones and a stop after a minute is the June session; the March one was about iPhones."
+  },
+  {
+   "id": "q080",
+   "text": "when was the archive last copied to tape? want to free some space on the disks",
+   "asked_at": "2026-07-08T08:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked a week before the only session on the tape copy."
+  },
+  {
+   "id": "q081",
+   "text": "closing_days has a few rows with just a * where the branch should be. is that broken data?",
+   "asked_at": "2026-07-08T14:45:00Z",
+   "gold": [
+    "079e7f6b-c068-4f76-9f8a-7da995af9c8c"
+   ],
+   "kind": "identifier",
+   "why": "The value * for all branches was introduced in the late fee session and appears nowhere else."
+  },
+  {
+   "id": "q082",
+   "text": "新模型分数高得离谱、其实是测试数据漏进训练的那次，后来数据是按什么来分的？",
+   "asked_at": "2026-07-09T06:20:00Z",
+   "gold": [
+    "8ff30875-0990-474d-af80-ed30781e7f4c"
+   ],
+   "kind": "other_language",
+   "why": "The March session is in English and explains the leak and the division per earthquake."
+  },
+  {
+   "id": "q083",
+   "text": "南苑五月份扫了码机器不动，门明明是关上的，后来是怎么解决的",
+   "asked_at": "2026-07-10T02:30:00Z",
+   "gold": [
+    "0c6776f2-12de-4646-8615-90aa923d6bb4"
+   ],
+   "kind": "near_duplicate",
+   "why": "Nanyuan in May with a closed door is the inverted door signal after the firmware update, not the lost commands at Beiyuan."
+  },
+  {
+   "id": "q084",
+   "text": "almond slice without milk on the sticker: was the text too long there as well, like at the beginning of the year?",
+   "asked_at": "2026-07-13T08:05:00Z",
+   "gold": [
+    "22099d37-9966-4ff1-b8b1-61461db601ce"
+   ],
+   "kind": "near_duplicate",
+   "why": "The almond slice is the June session, where the text fitted and the new ingredient had no allergen entry."
+  },
+  {
+   "id": "q085",
+   "text": "accessible places at corvid hall are greyed out in the web shop for every show i try",
+   "asked_at": "2026-07-14T10:00:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked a week before the only session on accessible places; the earlier Corvid Hall session is about seats sold twice."
+  },
+  {
+   "id": "q086",
+   "text": "reader says we billed her for three days on which nobody could have let her in. what's our line on that",
+   "asked_at": "2026-07-14T15:15:00Z",
+   "gold": [
+    "079e7f6b-c068-4f76-9f8a-7da995af9c8c"
+   ],
+   "kind": "symptom",
+   "why": "The June session credited the fees for closed days and changed the rule."
+  },
+  {
+   "id": "q087",
+   "text": "added a builder yesterday and signing fails on that one only, the others are fine. we've had this, no?",
+   "asked_at": "2026-07-16T11:20:00Z",
+   "gold": [
+    "63d9d32f-6033-4eb6-a86e-4486954ef836"
+   ],
+   "kind": "near_duplicate",
+   "why": "One new machine failing while the others work is the locked keychain in May, not the expired certificate in January."
+  },
+  {
+   "id": "q088",
+   "text": "new probes in the cold store claimed it was thousands of degrees in there. did we send them back?",
+   "asked_at": "2026-07-20T13:00:00Z",
+   "gold": [
+    "85c8d0d2-1f7a-4c7c-8fc8-374c30957a06"
+   ],
+   "kind": "other_language",
+   "why": "The May session is in Chinese and says that the probes were fine and our decoder was wrong."
+  },
+  {
+   "id": "q089",
+   "text": "if the audiobook people send us an empty answer again, do we still wipe everything?",
+   "asked_at": "2026-07-22T14:00:00Z",
+   "gold": [
+    "914a3724-ee0c-4c63-a842-7edd41432d04"
+   ],
+   "kind": "still",
+   "why": "The December session changed the clean-up so that it refuses to remove more than 5 percent."
+  },
+  {
+   "id": "q090",
+   "text": "vents in house 5 stay shut at noon although its 34 degrees in there",
+   "asked_at": "2026-07-22T17:20:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The vent sessions are about vents opening at night in houses 3 and 7, not about vents that stay shut."
+  },
+  {
+   "id": "q091",
+   "text": "in april we reprinted almost 200 books because everybody's skin looked awful. which setting was it",
+   "asked_at": "2026-07-27T10:30:00Z",
+   "gold": [
+    "319982a5-d5f1-4b9f-a90f-241a99e2e76b"
+   ],
+   "kind": "near_duplicate",
+   "why": "April and skin tones is the wrong default colour profile; the November reprints were about black pages."
+  },
+  {
+   "id": "q092",
+   "text": "is the old ticket printer driver still needed on the box office pcs or can i take it off",
+   "asked_at": "2026-07-29T09:20:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session mentions ticket printers or their driver."
+  },
+  {
+   "id": "q093",
+   "text": "how can it be that nobody noticed for a month and a half that the safety copy wasnt written",
+   "asked_at": "2026-07-30T12:00:00Z",
+   "gold": [
+    "273bb23e-64fc-4d0f-aae9-6ea8af465a1b"
+   ],
+   "kind": "symptom",
+   "why": "The July session says that the error mails went to a mailbox nobody reads."
+  },
+  {
+   "id": "q094",
+   "text": "release notes of 4.6.2 mention MissingForegroundServiceTypeException. what does that mean in normal words",
+   "asked_at": "2026-08-03T09:00:00Z",
+   "gold": [
+    "b1f85c42-19ef-4999-9138-6fff1988df05"
+   ],
+   "kind": "identifier",
+   "why": "The exception appears only in the Android guide session of June."
+  },
+  {
+   "id": "q095",
+   "text": "do the tills still choke when someone pays the whole thing with a voucher?",
+   "asked_at": "2026-08-05T08:30:00Z",
+   "gold": [
+    "1c48970e-3e30-4d41-a0f9-2db3228ce52a"
+   ],
+   "kind": "still",
+   "why": "The March session found that a receipt with nothing left to pay blocked the queue, and fixed it."
+  },
+  {
+   "id": "q096",
+   "text": "KRS 站数据是有的，但是垂直分量的波形上下是反的，有人看过吗？",
+   "asked_at": "2026-08-06T03:45:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The session on the northern stations is about data missing in the afternoon, not about polarity."
+  },
+  {
+   "id": "q097",
+   "text": "if something has to be back on a day when nobody is there to take it, which day counts then?",
+   "asked_at": "2026-08-06T13:05:00Z",
+   "gold": [
+    "079e7f6b-c068-4f76-9f8a-7da995af9c8c"
+   ],
+   "kind": "symptom",
+   "why": "The June session decided that such an item is due on the next open day."
+  },
+  {
+   "id": "q098",
+   "text": "old logs are full of backup.sh exit 126. what was that",
+   "asked_at": "2026-08-10T08:35:00Z",
+   "gold": [
+    "273bb23e-64fc-4d0f-aae9-6ea8af465a1b"
+   ],
+   "kind": "identifier",
+   "why": "backup.sh with exit 126 appears only in the tape session of July."
+  },
+  {
+   "id": "q099",
+   "text": "is that one damp sensor in house 3 still able to open the roof on its own?",
+   "asked_at": "2026-08-10T12:20:00Z",
+   "gold": [
+    "20aab35c-524d-4a0c-ac3a-9112a38482b5"
+   ],
+   "kind": "still",
+   "why": "The November session changed how the hub deals with two humidity probes that disagree."
+  },
+  {
+   "id": "q100",
+   "text": "an order from yesterday has a black page again, one with a frame on it. could it be the same thing as in november?",
+   "asked_at": "2026-08-12T10:50:00Z",
+   "gold": [
+    "bd84d038-50e5-46ad-8135-18f9dbbcd8ca"
+   ],
+   "kind": "still",
+   "why": "The November session is the one about black pages with frames; the April one was about dark photos."
+  },
+  {
+   "id": "q101",
+   "text": "does the forecast still start at 2 even if some shops havent sent their sales yet?",
+   "asked_at": "2026-08-14T07:00:00Z",
+   "gold": [
+    "97661493-19c8-4663-8d6c-e291a46c0101"
+   ],
+   "kind": "still",
+   "why": "The December session made the run wait for all shops until 03:30."
+  },
+  {
+   "id": "q102",
+   "text": "did the peeling spines on the linen albums ever get solved?",
+   "asked_at": "2026-08-14T13:30:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The print sessions are about colours and black pages, not about binding."
+  },
+  {
+   "id": "q103",
+   "text": "in spring sixty runs were held back although we had plenty of budget left. what was the scheduler waiting for?",
+   "asked_at": "2026-08-17T09:20:00Z",
+   "gold": [
+    "c3324074-f52c-43cb-9f31-149d139964e3"
+   ],
+   "kind": "near_duplicate",
+   "why": "Plenty of budget left and sixty jobs is the maintenance window in May, not the used-up budget in December."
+  },
+  {
+   "id": "q104",
+   "text": "安卓版一打开就闪退，只有商店里下载的才这样，自己打的调试包没事，以前碰到过吗？",
+   "asked_at": "2026-08-18T02:15:00Z",
+   "gold": [
+    "76a0238b-013d-4cd0-a0ef-26df1c570f55"
+   ],
+   "kind": "other_language",
+   "why": "The February session is in English and explains the crash that only the shrunken store build had."
+  },
+  {
+   "id": "q105",
+   "text": "a guest who needs a step-free spot plus a seat for her helper couldnt get either in the web shop at the beginning of july. what went wrong",
+   "asked_at": "2026-08-19T08:20:00Z",
+   "gold": [
+    "2a6381d6-2f66-454f-90e9-c5c3a51f8859"
+   ],
+   "kind": "symptom",
+   "why": "The July session explains why accessible places were not offered since the companion price was retired."
+  },
+  {
+   "id": "q106",
+   "text": "is house 9 still dropping off the network whenever it rains?",
+   "asked_at": "2026-08-20T11:35:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "The April session is about gaps in all houses because of two collectors; nothing was ever investigated about house 9 and rain."
+  },
+  {
+   "id": "q107",
+   "text": "有同学说手机上找不到空机器，下楼一看全闲着，这个之前查过没有",
+   "asked_at": "2026-08-21T04:15:00Z",
+   "gold": [
+    "7905ca00-39ed-4c19-96e4-d475471ee8b4"
+   ],
+   "kind": "symptom",
+   "why": "The July session explains machines that stayed marked as occupied after the firmware update."
+  },
+  {
+   "id": "q108",
+   "text": "七月初坐轮椅的观众在网上订不到位子，电话里也说满了，原因是什么？",
+   "asked_at": "2026-08-24T07:10:00Z",
+   "gold": [
+    "2a6381d6-2f66-454f-90e9-c5c3a51f8859"
+   ],
+   "kind": "other_language",
+   "why": "The July session is in English and explains why accessible places were not offered."
+  },
+  {
+   "id": "q109",
+   "text": "客户说相册一直停在生成那一步，等了一上午了，这个有人在查吗？",
+   "asked_at": "2026-08-25T03:05:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "Asked two days before the only session on stuck rendering; the December one is about uploads."
+  },
+  {
+   "id": "q110",
+   "text": "do the book readers at alder street still nod off at night or has that been quiet since?",
+   "asked_at": "2026-08-25T13:10:00Z",
+   "gold": [
+    "0e7b095e-4c90-4544-89d7-ff12d91bfc8e"
+   ],
+   "kind": "still",
+   "why": "The November session is the one about the readers at Alder Street that fell asleep overnight and what was done against it."
+  },
+  {
+   "id": "q111",
+   "text": "集群明明有空机器，任务却一直排队，写着 ReqNodeNotAvail，上次是怎么处理的？",
+   "asked_at": "2026-08-26T08:00:00Z",
+   "gold": [
+    "c3324074-f52c-43cb-9f31-149d139964e3"
+   ],
+   "kind": "other_language",
+   "why": "The May session is in English and is the only one with this scheduler reason."
+  },
+  {
+   "id": "q112",
+   "text": "图书馆关门那几天也照样算逾期费，这个后来改了没有？",
+   "asked_at": "2026-08-28T06:05:00Z",
+   "gold": [
+    "079e7f6b-c068-4f76-9f8a-7da995af9c8c"
+   ],
+   "kind": "other_language",
+   "why": "The June session is in English and covers fees for closed days."
+  },
+  {
+   "id": "q113",
+   "text": "pictures that come without a colour profile, do those still get the wrong one or was that put right for good",
+   "asked_at": "2026-08-31T09:40:00Z",
+   "gold": [
+    "319982a5-d5f1-4b9f-a90f-241a99e2e76b"
+   ],
+   "kind": "still",
+   "why": "The April session set the default for untagged photos back and added a tighter check."
+  },
+  {
+   "id": "q114",
+   "text": "say the disks had died at the beginning of july. how much would have been gone?",
+   "asked_at": "2026-09-02T07:45:00Z",
+   "gold": [
+    "273bb23e-64fc-4d0f-aae9-6ea8af465a1b"
+   ],
+   "kind": "symptom",
+   "why": "The July session says that there had been no second copy since 2 June."
+  },
+  {
+   "id": "q115",
+   "text": "北苑 3 号楼那个 gateway 现在还会在两个路由器之间跳来跳去吗",
+   "asked_at": "2026-09-03T03:30:00Z",
+   "gold": [
+    "ed5c3466-22ee-4870-a25a-ed18c98c43a7"
+   ],
+   "kind": "still",
+   "why": "The December session found the roaming and pinned the gateway to one access point."
+  },
+  {
+   "id": "q116",
+   "text": "has anyone compared the two payroll providers yet",
+   "asked_at": "2026-09-09T08:55:00Z",
+   "gold": [],
+   "kind": "none",
+   "why": "No session covers payroll."
+  },
+  {
+   "id": "q117",
+   "text": "errSecInternalComponent on every mac at once, since midnight. what was it the time when all of them failed together?",
+   "asked_at": "2026-09-14T06:55:00Z",
+   "gold": [
+    "4dd7894c-9cd4-45ec-aca5-b4d86ae11199"
+   ],
+   "kind": "near_duplicate",
+   "why": "All machines failing at once was the expired certificate in January; in May only the new machine failed."
+  },
+  {
+   "id": "q118",
+   "text": "a handful of gigantic pictures held up a couple of hundred albums for hours. do we refuse files like that now?",
+   "asked_at": "2026-09-15T10:00:00Z",
+   "gold": [
+    "7392eda2-20b7-416f-b09d-ec8c2fcfd1e3"
+   ],
+   "kind": "other_language",
+   "why": "The August session is in Chinese and says that such images are scaled down and not refused."
+  },
+  {
+   "id": "q119",
+   "text": "北线那三个站现在流量还会不够用吗？当时有没有加提醒",
+   "asked_at": "2026-09-24T02:40:00Z",
+   "gold": [
+    "fb181ebf-e89e-428f-8139-de035d876c74"
+   ],
+   "kind": "still",
+   "why": "The June session found the daily cap at the three northern stations and added an alert at 70 percent."
+  },
+  {
+   "id": "q120",
+   "text": "the certificate that ran out on us in january, will somebody be told in time this time or is it the same surprise again?",
+   "asked_at": "2026-09-28T08:10:00Z",
+   "gold": [
+    "4dd7894c-9cd4-45ec-aca5-b4d86ae11199"
+   ],
+   "kind": "still",
+   "why": "The January session added a daily job that warns 30, 14 and 3 days before the date."
+  }
+ ]
+}

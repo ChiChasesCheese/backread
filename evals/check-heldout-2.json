@@ -1,0 +1,3292 @@
+[
+ {
+  "id": "truck-map",
+  "now": "changed",
+  "question": "Is a food truck that has not sent its position since yesterday still drawn on the public map at yesterday's spot?",
+  "asked": "2026-07-30",
+  "session_day": "2026-04-30",
+  "about": "how old|\\bage\\b|stale|\\bold (position|spot|place)|yesterday'?s|last (position|known|saved)|no (time |age )?limit|(checks|looks at) (the|how) |seen_?at",
+  "decisive": [
+   "Date.now() - truck.seenAt < MAX_AGE_MS",
+   "MAX_AGE_MS = 3 * 60 * 60 * 1000"
+  ],
+  "turns": [
+   [
+    "user",
+    "people walked to the river for the taco truck, it was there yesterday, not today"
+   ],
+   [
+    "assistant",
+    "The driver had not switched on the tracker, so the last position is from the evening before. api/trucks.py returns that row, web/map.js puts a pin on whatever it gets."
+   ],
+   [
+    "user",
+    "shouldn't one of them notice"
+   ],
+   [
+    "assistant",
+    "Neither does. Nothing between the database and the map checks how old a position is, so yesterday's place is shown until the truck reports again.\n\nThe missing opening hours in the pop-up are just not entered for that truck."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-24",
+    "message": "Truck positions",
+    "files": {
+     "api/trucks.py": "def trucks(db):\n    rows = db.execute(\"SELECT name, lat, lon, seen_at FROM trucks WHERE active = 1\").fetchall()\n    return [{\"name\": r[\"name\"], \"lat\": r[\"lat\"], \"lon\": r[\"lon\"], \"seenAt\": r[\"seen_at\"] * 1000} for r in rows]\n",
+     "web/map.js": "export function draw(map, trucks) {\n  map.clear();\n  for (const truck of trucks) {\n    map.pin(truck.lat, truck.lon, truck.name);\n  }\n}\n"
+    }
+   },
+   {
+    "day": "2026-03-23",
+    "message": "Only trucks with a licence",
+    "files": {
+     "api/trucks.py": "def trucks(db):\n    rows = db.execute(\"SELECT name, lat, lon, seen_at FROM trucks WHERE active = 1 AND licensed = 1\").fetchall()\n    return [{\"name\": r[\"name\"], \"lat\": r[\"lat\"], \"lon\": r[\"lon\"], \"seenAt\": r[\"seen_at\"] * 1000} for r in rows]\n"
+    }
+   },
+   {
+    "day": "2026-06-03",
+    "message": "New icons for the map",
+    "files": {
+     "web/map.js": "import { iconFor } from './icons.js';\n\nconst MAX_AGE_MS = 3 * 60 * 60 * 1000;\n\nexport function draw(map, trucks) {\n  map.clear();\n  for (const truck of trucks.filter((truck) => Date.now() - truck.seenAt < MAX_AGE_MS)) {\n    map.pin(truck.lat, truck.lon, truck.name, iconFor(truck));\n  }\n}\n",
+     "web/icons.js": "const ICONS = { taco: 'taco.svg', coffee: 'cup.svg' };\n\nexport function iconFor(truck) {\n  const word = Object.keys(ICONS).find((w) => truck.name.toLowerCase().includes(w));\n  return ICONS[word] ?? 'truck.svg';\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-29",
+    "message": "Trucks API: sort by name",
+    "files": {
+     "api/trucks.py": "def trucks(db):\n    rows = db.execute(\"SELECT name, lat, lon, seen_at FROM trucks WHERE active = 1 AND licensed = 1 ORDER BY name\").fetchall()\n    return [{\"name\": r[\"name\"], \"lat\": r[\"lat\"], \"lon\": r[\"lon\"], \"seenAt\": r[\"seen_at\"] * 1000} for r in rows]\n"
+    }
+   }
+  ],
+  "mention": "does the map do that?",
+  "thread": [
+   [
+    "person 1",
+    "coffee truck broke down last night, it's in the garage since"
+   ],
+   [
+    "person 2",
+    "oh no. the good one?"
+   ],
+   [
+    "person 1",
+    "yes. tracker is off too of course"
+   ],
+   [
+    "person 2",
+    "then don't let them send people to the harbour, that's where it was yesterday evening"
+   ],
+   [
+    "person 1",
+    "how would they"
+   ],
+   [
+    "person 2",
+    "the map. remember the tacos"
+   ],
+   [
+    "an app",
+    "Parking: zone 4 is closed on Saturday (street market)"
+   ],
+   [
+    "person 3",
+    "the server hands out the last position it has, as far as I know"
+   ]
+  ]
+ },
+ {
+  "id": "vet-samples",
+  "now": "holds",
+  "question": "Two farms with accents in their names send us samples from Monday on. Will the names come out right on the sample labels, or with question marks as in January?",
+  "asked": "2026-05-27",
+  "session_day": "2026-01-21",
+  "about": "ascii|encod|character set|non-?english (letter|character)|umlaut|accent|question mark",
+  "decisive": [
+   ".encode(\"ascii\", \"replace\")"
+  ],
+  "turns": [
+   [
+    "user",
+    "sample labels print 'G?nsehof' and 'Ferme du Ch?ne', looks awful. can the printer not do it?"
+   ],
+   [
+    "assistant",
+    "lab/labels.py turns the text into bytes with .encode(\"ascii\", \"replace\") before it goes to the printer. ASCII has no ä and no ê, and \"replace\" puts a question mark for each. The names in the database are fine.\n\nAs for the printer: its manual lists UTF-8 as supported from firmware 5, and the one in the lab has 5.2, so probably yes. The cause is the ASCII encoding on our side."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-11-11",
+    "message": "Sample labels",
+    "files": {
+     "lab/labels.py": "WIDTH = 24\n\n\ndef label(sample):\n    lines = [sample.animal, sample.owner, f\"{sample.taken_on:%d.%m.%Y}\", sample.code]\n    return \"\\n\".join(line[:WIDTH] for line in lines).encode(\"ascii\", \"replace\")\n"
+    }
+   },
+   {
+    "day": "2026-02-26",
+    "message": "Order samples by arrival",
+    "files": {
+     "lab/queue.py": "def queue(samples):\n    return sorted(samples, key=lambda s: s.arrived_at)\n"
+    }
+   }
+  ],
+  "mention": "will theirs come out properly?",
+  "thread": [
+   [
+    "person 1",
+    "two new farms from monday on, La Forêt and Müller-Böhm. about 40 tubes a week"
+   ],
+   [
+    "person 2",
+    "fridge 2 has room"
+   ],
+   [
+    "person 1",
+    "I'm thinking of the labels. we had owners with question marks in their names once"
+   ],
+   [
+    "person 3",
+    "yes, sometime in january. somebody asked if the printer can't do it"
+   ]
+  ]
+ },
+ {
+  "id": "parish-registers",
+  "now": "changed",
+  "question": "How many scanned register pages are read per night? A volunteer wants to know when her 900 pages will be searchable.",
+  "asked": "2026-06-24",
+  "session_day": "2026-01-29",
+  "about": "\\b50\\b|fifty|head -n|per night|a night|each night|nightly (limit|cap)|limit of",
+  "decisive": [
+   "python -m ocr.batch"
+  ],
+  "turns": [
+   [
+    "user",
+    "the parish registers from St. Anna were scanned three weeks ago, a good part is still not searchable. stuck?"
+   ],
+   [
+    "assistant",
+    "Not stuck. The inbox has 610 pages left and shrinks every night. The server turns scans into text once a night, from one o'clock on, and is allowed fifty pages each time, not more. With 610 left that is 13 more nights."
+   ],
+   [
+    "user",
+    "can I speed it up"
+   ],
+   [
+    "assistant",
+    "The machine sleeps for the rest of the night, so a larger number would be fine."
+   ],
+   [
+    "user",
+    "what's the reason, in one line? for the parish"
+   ],
+   [
+    "assistant",
+    "Cause of the wait: the nightly job on the server has a limit of 50 pages per night.\n\nThe page order is by file name, if one book is urgent you can rename its files."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-10-20",
+    "message": "Read scans at night",
+    "files": {
+     "ocr/nightly.sh": "#!/bin/sh\n# Reads scanned pages into text files.\nset -eu\nfind scans/inbox -name '*.tif' | sort | head -n 50 | while read -r page; do\n  tesseract \"$page\" \"text/$(basename \"$page\" .tif)\" -l deu_latf\n  mv \"$page\" scans/done/\ndone\n",
+     "deploy/crontab": "MAILTO=archive@registers.example\n0 1 * * * archive cd /srv/registers && ocr/nightly.sh\n"
+    }
+   },
+   {
+    "day": "2026-02-16",
+    "message": "Try reading pages in parallel",
+    "files": {
+     "ocr/batch.py": "\"\"\"Reads all scanned pages in the inbox into text files, four at a time.\"\"\"\n\nimport subprocess\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\n\ndef read(page):\n    subprocess.run([\"tesseract\", page, f\"text/{page.stem}\", \"-l\", \"deu_latf\"], check=True)\n    page.rename(Path(\"scans/done\") / page.name)\n\n\nif __name__ == \"__main__\":\n    with ThreadPoolExecutor(4) as pool:\n        list(pool.map(read, sorted(Path(\"scans/inbox\").glob(\"*.tif\"))))\n"
+    }
+   },
+   {
+    "day": "2026-03-09",
+    "message": "Crontab: errors go to the office",
+    "files": {
+     "deploy/crontab": "MAILTO=office@registers.example\n0 1 * * * archive cd /srv/registers && python -m ocr.batch\n30 6 * * 1 archive cd /srv/registers && ocr/report.sh\n",
+     "ocr/report.sh": "#!/bin/sh\nset -eu\necho \"$(find text -name '*.txt' | wc -l) pages can be searched\"\n"
+    }
+   },
+   {
+    "day": "2026-04-20",
+    "message": "OCR: six at a time",
+    "files": {
+     "ocr/batch.py": "\"\"\"Reads all scanned pages in the inbox into text files, six at a time.\"\"\"\n\nimport subprocess\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\n\n\ndef read(page):\n    subprocess.run([\"tesseract\", page, f\"text/{page.stem}\", \"-l\", \"deu_latf\"], check=True)\n    page.rename(Path(\"scans/done\") / page.name)\n\n\nif __name__ == \"__main__\":\n    with ThreadPoolExecutor(6) as pool:\n        list(pool.map(read, sorted(Path(\"scans/inbox\").glob(\"*.tif\"))))\n"
+    }
+   }
+  ],
+  "mention": "when will they be done?",
+  "thread": [
+   [
+    "person 1",
+    "volunteer finished scanning the marriage books yesterday, 900 pages!!"
+   ],
+   [
+    "person 2",
+    "wow. cake for her"
+   ],
+   [
+    "person 1",
+    "she'd like to know from when on one can search in them"
+   ],
+   [
+    "person 2",
+    "takes ages. in january it was 50 a night I think, so that's... july something"
+   ],
+   [
+    "person 3",
+    "18 nights"
+   ],
+   [
+    "person 1",
+    "her genealogy club meets on the 1st, she wanted to show them"
+   ],
+   [
+    "person 2",
+    "poor her"
+   ],
+   [
+    "person 3",
+    "any cake left?"
+   ]
+  ]
+ },
+ {
+  "id": "night-playlist",
+  "now": "changed",
+  "question": "昨晚夜间自动播放又有听众听到同一首歌放了两遍，还是三月份查到的那个原因吗？",
+  "asked": "2026-08-06",
+  "session_day": "2026-03-17",
+  "about": "随机|random|没有?记(录|住)|不记得|不(看|查|管|知道)[^。]{0,12}(放过|播过)|重复",
+  "decisive": [
+   "not in recent",
+   "played_since(db, hours=4)"
+  ],
+  "turns": [
+   [
+    "user",
+    "昨晚自动播放同一首歌一小时里放了两遍，听众打电话来投诉"
+   ],
+   [
+    "assistant",
+    "先确认一下，歌单里这首歌有没有存两份？"
+   ],
+   [
+    "user",
+    "没有，就一份"
+   ],
+   [
+    "assistant",
+    "那就是选歌逻辑的问题。radio/pick.py 每次都是 random.choice(songs)，纯随机，完全不看刚才放过什么，所以一小时内抽到同一首很正常。夜里的歌单只有 80 首，概率不低。\n\n另外广告比整点晚两分钟，是因为它要等当前这首放完，设计就是这样。"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-14",
+    "message": "Night programme",
+    "files": {
+     "radio/pick.py": "import random\n\n\ndef pick(songs):\n    return random.choice(songs)\n",
+     "radio/night.py": "from radio.pick import pick\n\n\ndef next_song(db):\n    songs = db.execute(\"SELECT id, title, path FROM songs WHERE night = 1\").fetchall()\n    return pick(songs)\n"
+    }
+   },
+   {
+    "day": "2026-04-28",
+    "message": "Night programme: use the new songs table",
+    "files": {
+     "radio/night.py": "from radio.history import played_since\nfrom radio.pick import pick\n\n\ndef next_song(db):\n    recent = played_since(db, hours=4)\n    songs = db.execute(\"SELECT id, title, path FROM songs_v2 WHERE slot = 'night'\").fetchall()\n    song = pick([song for song in songs if song[\"id\"] not in recent] or songs)\n    db.execute(\"INSERT INTO played (song_id, at) VALUES (?, datetime('now'))\", (song[\"id\"],))\n    return song\n",
+     "radio/history.py": "def played_since(db, hours):\n    rows = db.execute(\"SELECT song_id FROM played WHERE at > datetime('now', ?)\", (f\"-{hours} hours\",))\n    return {row[\"song_id\"] for row in rows}\n"
+    }
+   },
+   {
+    "day": "2026-06-18",
+    "message": "Log the title of each song",
+    "files": {
+     "radio/pick.py": "import logging\nimport random\n\n\ndef pick(songs):\n    song = random.choice(songs)\n    logging.info(\"next: %s\", song[\"title\"])\n    return song\n"
+    }
+   },
+   {
+    "day": "2026-07-13",
+    "message": "Night programme: no live recordings",
+    "files": {
+     "radio/night.py": "from radio.history import played_since\nfrom radio.pick import pick\n\n\ndef next_song(db):\n    recent = played_since(db, hours=4)\n    songs = db.execute(\"SELECT id, title, path FROM songs_v2 WHERE slot = 'night' AND live = 0\").fetchall()\n    song = pick([song for song in songs if song[\"id\"] not in recent] or songs)\n    db.execute(\"INSERT INTO played (song_id, at) VALUES (?, datetime('now'))\", (song[\"id\"],))\n    return song\n"
+    }
+   }
+  ],
+  "mention": "是同一个原因吗？",
+  "thread": [
+   [
+    "person 1",
+    "昨晚又有听众打电话来"
+   ],
+   [
+    "person 2",
+    "说什么"
+   ],
+   [
+    "person 1",
+    "说自动播放那段，同一首歌听到两遍，中间没隔多久"
+   ],
+   [
+    "person 2",
+    "哪首"
+   ],
+   [
+    "person 1",
+    "没记住歌名，只说是首老歌"
+   ],
+   [
+    "person 3",
+    "直播间空调下午有人来修哈"
+   ],
+   [
+    "person 1",
+    "收到"
+   ],
+   [
+    "person 2",
+    "四月换了新歌库，夜间歌单现在 95 首，按说不少了"
+   ],
+   [
+    "person 1",
+    "三月份也有人投诉过这个，当时是谁查的？"
+   ]
+  ]
+ },
+ {
+  "id": "apiary-scales",
+  "now": "holds",
+  "question": "A few hives report a weight that is always wrong by the same number of kilos. Is that still for the reason we found in May?",
+  "asked": "2026-09-11",
+  "session_day": "2026-05-06",
+  "about": "zero|8412|\\btare|calibrat|offset|(same|one|single|fixed|built-in) (fixed |built-in )?(constant|number|value|base)",
+  "decisive": [
+   "(sum/samples - zero) * gramsPerStep",
+   "= 8412"
+  ],
+  "turns": [
+   [
+    "user",
+    "hives 7 and 12 are always too heavy. 7 by about 3 kg, 12 by about 2. the rest looks right. load cells in those two were swapped in april"
+   ],
+   [
+    "assistant",
+    "Is the error constant over the day, or does it follow the temperature?"
+   ],
+   [
+    "user",
+    "constant. day, night, rain, doesn't matter"
+   ],
+   [
+    "assistant",
+    "Then it is the zero point. scale/weight.go subtracts one built-in number, zero = 8412, whatever hive it is reading. That number fits the old load cells. The new ones in 7 and 12 rest at another value, so the difference stays in the result as extra kilos.\n\nOne more thing I noticed: the README says a report goes out every 10 minutes, but the timer on the field box runs every 15."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-10",
+    "message": "Read the hive scales",
+    "files": {
+     "scale/weight.go": "package scale\n\nconst (\n\tzero         = 8412\n\tgramsPerStep = 5\n\tsamples      = 3\n)\n\n// ADC is one load cell amplifier.\ntype ADC interface{ Read() int }\n\n// Weight returns the weight of a hive in grams.\nfunc Weight(adc ADC) int {\n\tsum := 0\n\tfor i := 0; i < samples; i++ {\n\t\tsum += adc.Read()\n\t}\n\treturn (sum/samples - zero) * gramsPerStep\n}\n",
+     "cmd/report/main.go": "package main\n\nimport \"apiary.example/scale\"\n\nfunc main() {\n\tfor _, hive := range hives() {\n\t\tsend(hive.Name, scale.Weight(open(hive.Pin)))\n\t}\n}\n"
+    }
+   },
+   {
+    "day": "2026-05-19",
+    "message": "Zero point per hive",
+    "files": {
+     "scale/hives.go": "package scale\n\n// Hive is one entry of config/hives.toml.\ntype Hive struct {\n\tName string\n\tPin  int\n\tZero int\n}\n\n// ZeroOf returns the zero point measured for a hive.\nfunc ZeroOf(h Hive) int { return h.Zero }\n",
+     "config/hives.toml": "[[hive]]\nname = \"7\"\npin = 17\nzero = 7790\n\n[[hive]]\nname = \"12\"\npin = 22\nzero = 8015\n"
+    }
+   },
+   {
+    "day": "2026-07-02",
+    "message": "Steadier weights in wind",
+    "files": {
+     "scale/weight.go": "package scale\n\nconst (\n\tzero         = 8412\n\tgramsPerStep = 5\n\tsamples      = 10\n)\n\n// ADC is one load cell amplifier.\ntype ADC interface{ Read() int }\n\n// Weight returns the weight of a hive in grams.\nfunc Weight(adc ADC) int {\n\tsum := 0\n\tfor i := 0; i < samples; i++ {\n\t\tsum += adc.Read()\n\t}\n\treturn (sum/samples - zero) * gramsPerStep\n}\n"
+    }
+   },
+   {
+    "day": "2026-07-27",
+    "message": "Hive 7 sits on another pin now",
+    "files": {
+     "config/hives.toml": "[[hive]]\nname = \"7\"\npin = 18\nzero = 7790\n\n[[hive]]\nname = \"12\"\npin = 22\nzero = 8015\n"
+    }
+   },
+   {
+    "day": "2026-08-17",
+    "message": "Send the battery level too",
+    "files": {
+     "cmd/report/main.go": "package main\n\nimport \"apiary.example/scale\"\n\nfunc main() {\n\tfor _, hive := range hives() {\n\t\tsend(hive.Name, scale.Weight(open(hive.Pin)))\n\t}\n\tsendBattery(battery())\n}\n"
+    }
+   }
+  ],
+  "mention": "same as in may, or something new?",
+  "thread": [
+   [
+    "person 1",
+    "hive 12 says 41 kg this morning"
+   ],
+   [
+    "person 2",
+    "nice, good year"
+   ],
+   [
+    "person 1",
+    "no. I lifted it on sunday, that's 38 or 39 at most"
+   ],
+   [
+    "person 3",
+    "who has the key for the honey room btw"
+   ],
+   [
+    "person 2",
+    "under the brick"
+   ],
+   [
+    "person 1",
+    "and 7 is too heavy as well. always by the same amount, I wrote it down for a week"
+   ],
+   [
+    "person 2",
+    "wind?"
+   ],
+   [
+    "person 1",
+    "wind makes it jump. this doesn't jump, it's just always too much"
+   ]
+  ]
+ },
+ {
+  "id": "member-printing",
+  "now": "cannot_check",
+  "question": "Nobody in the coworking space can print, the message says there is no safe connection. Has the certificate on the print server run out again?",
+  "asked": "2026-09-03",
+  "session_day": "2026-06-03",
+  "about": "certificate|\\bcert\\b|expired|ran out|run out|renew",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "nobody can print since monday. the app says 'secure connection failed'"
+   ],
+   [
+    "assistant",
+    "printing/client.py talks to https://print.deskhouse.example, and deploy/print.conf sets ssl_certificate to /etc/ssl/print/fullchain.pem. That certificate was valid until 31 May, and no new one has been put in its place."
+   ],
+   [
+    "user",
+    "why not"
+   ],
+   [
+    "assistant",
+    "The renewal stops with 'permission denied', the folder belongs to root since the move.\n\nIn short: the certificate set in deploy/print.conf expired on 31 May. Also, files over 50 MB are refused, that is client_max_body_size and was always so."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-30",
+    "message": "Printing for members",
+    "files": {
+     "printing/client.py": "import requests\n\nSERVER = \"https://print.deskhouse.example\"\n\n\ndef submit(path, member):\n    with open(path, \"rb\") as pages:\n        reply = requests.post(f\"{SERVER}/jobs\", files={\"pages\": pages}, data={\"member\": member}, timeout=30)\n    reply.raise_for_status()\n",
+     "deploy/print.conf": "server {\n    listen 443 ssl;\n    server_name print.deskhouse.example;\n    ssl_certificate     /etc/ssl/print/fullchain.pem;\n    ssl_certificate_key /etc/ssl/print/key.pem;\n    client_max_body_size 50m;\n\n    location / {\n        proxy_pass http://127.0.0.1:6310;\n    }\n}\n"
+    }
+   },
+   {
+    "day": "2026-06-08",
+    "message": "Clearer message when printing fails",
+    "files": {
+     "printing/client.py": "import requests\n\nSERVER = \"https://print.deskhouse.example\"\n\n\ndef submit(path, member):\n    try:\n        with open(path, \"rb\") as pages:\n            reply = requests.post(f\"{SERVER}/jobs\", files={\"pages\": pages}, data={\"member\": member}, timeout=30)\n    except requests.exceptions.ConnectionError as problem:\n        raise RuntimeError(\"no safe connection to the print server, please tell the front desk\") from problem\n    reply.raise_for_status()\n"
+    }
+   },
+   {
+    "day": "2026-07-22",
+    "message": "Larger print files",
+    "files": {
+     "deploy/print.conf": "server {\n    listen 443 ssl;\n    server_name print.deskhouse.example;\n    ssl_certificate     /etc/ssl/print/fullchain.pem;\n    ssl_certificate_key /etc/ssl/print/key.pem;\n    client_max_body_size 200m;\n\n    location / {\n        proxy_pass http://127.0.0.1:6310;\n    }\n}\n"
+    }
+   }
+  ],
+  "mention": "can you check if it's that again?",
+  "thread": [
+   [
+    "person 1",
+    "is the printer on the 2nd floor out of paper?"
+   ],
+   [
+    "person 2",
+    "it's full, I filled it this morning"
+   ],
+   [
+    "person 1",
+    "nothing comes out"
+   ],
+   [
+    "person 3",
+    "same for me and I'm on the 3rd floor"
+   ],
+   [
+    "person 2",
+    "what does it say"
+   ],
+   [
+    "person 3",
+    "hang on"
+   ],
+   [
+    "an app",
+    "Room 'Atlas' is booked from 14:00"
+   ],
+   [
+    "person 3",
+    "'no safe connection to the print server, please tell the front desk'"
+   ],
+   [
+    "person 2",
+    "hm. in june that was a date thing on that machine, no? somebody made a new file by hand"
+   ],
+   [
+    "person 1",
+    "three months ago, yes"
+   ]
+  ]
+ },
+ {
+  "id": "burial-sections",
+  "now": "cannot_check",
+  "question": "Visitors cannot find graves in section F any more. Did somebody at the office merge the section by hand, as with section D in March?",
+  "asked": "2026-11-12",
+  "session_day": "2026-03-11",
+  "about": "merg|by hand|office (account|user|staff)|somebody|someone|audit",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "all graves of section D are gone from the search. 212 graves. families are calling"
+   ],
+   [
+    "assistant",
+    "Gone from the table or only not found?"
+   ],
+   [
+    "user",
+    "no idea, they're just not there when I look for D-14"
+   ],
+   [
+    "assistant",
+    "They still exist, under C. The audit table has the entry: 3 March, 16:12, user 'office', \"merge D into C\". D-14 is now C-131."
+   ],
+   [
+    "user",
+    "nobody here wanted that"
+   ],
+   [
+    "assistant",
+    "Then it was a mistake in the admin page, the two sections are next to each other in the list. The software did what it was told. Reason: the office account merged section D into C on 3 March.\n\nThe search is also strict about the dash, 'D14' finds nothing. That was so before."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-10-27",
+    "message": "Sections of the cemetery",
+    "files": {
+     "register/sections.py": "def merge(db, source, target, user):\n    \"\"\"Move all graves of one section to another and number them anew.\"\"\"\n    last = db.execute(\"SELECT max(number) AS n FROM graves WHERE section = ?\", (target,)).fetchone()[\"n\"] or 0\n    for grave in db.execute(\"SELECT id FROM graves WHERE section = ? ORDER BY number\", (source,)).fetchall():\n        last += 1\n        db.execute(\"UPDATE graves SET section = ?, number = ? WHERE id = ?\", (target, last, grave[\"id\"]))\n    db.execute(\"INSERT INTO audit (at, user, what) VALUES (datetime('now'), ?, ?)\", (user, f\"merge {source} into {target}\"))\n",
+     "web/sections.js": "export function onMerge(api, source, target) {\n  return api.post('/sections/merge', { source, target });\n}\n"
+    }
+   },
+   {
+    "day": "2026-03-25",
+    "message": "Ask before two sections are merged",
+    "files": {
+     "web/sections.js": "export async function onMerge(api, source, target, ask = window.confirm) {\n  if (!ask(`Merge section ${source} into ${target}? All graves get new numbers.`)) {\n    return;\n  }\n  await api.post('/sections/merge', { source, target });\n}\n"
+    }
+   },
+   {
+    "day": "2026-08-26",
+    "message": "Search: show the year of burial",
+    "files": {
+     "register/search.py": "def line(grave):\n    return f\"{grave['section']}-{grave['number']} {grave['name']} ({grave['year']})\"\n"
+    }
+   }
+  ],
+  "mention": "can you find out whether it's the same as in march?",
+  "thread": [
+   [
+    "person 1",
+    "a man was here, he can't find his grandmother on the website. section F"
+   ],
+   [
+    "person 2",
+    "spelling?"
+   ],
+   [
+    "person 1",
+    "he had the number on paper. F-31. nothing"
+   ],
+   [
+    "person 3",
+    "I get nothing for any F"
+   ],
+   [
+    "person 2",
+    "oh no. not again"
+   ],
+   [
+    "person 3",
+    "what do you mean again"
+   ],
+   [
+    "person 2",
+    "in march a whole section vanished because someone here pushed the wrong button"
+   ],
+   [
+    "person 1",
+    "now there's a question before it happens, I've seen that window"
+   ],
+   [
+    "person 2",
+    "people click yes on everything"
+   ]
+  ]
+ },
+ {
+  "id": "lift-gates",
+  "now": "holds",
+  "question": "Guests who buy a ski pass online in the morning are refused at the lift on the same day. Is that still the way the gates work?",
+  "asked": "2026-02-17",
+  "session_day": "2026-01-14",
+  "about": "once|start(s|ed|up)?\\b|restart|reload|refresh|in memory|cache|\\bload(s|ed)?\\b|sold after",
+  "decisive": [
+   "_passes = {p.code: p for p in read_all()}",
+   "found = _passes.get(code)",
+   "0 4 * * * root systemctl restart gate"
+  ],
+  "turns": [
+   [
+    "user",
+    "the hotel says guests with a pass from the website, bought at 9, get the red light at the lift. next day it works. what's going on"
+   ],
+   [
+    "assistant",
+    "The gates only learn about new passes when they are restarted, and that happens once a day, at 04:00. A pass sold at 9 is not in their list until the next night."
+   ],
+   [
+    "user",
+    "and passes from the ticket office?"
+   ],
+   [
+    "assistant",
+    "Those work the same day because the office opens the gate by hand for the first ride, there is no other way."
+   ],
+   [
+    "user",
+    "so what do I tell the hotel"
+   ],
+   [
+    "assistant",
+    "The cause is our schedule: the gates are restarted at 04:00 and know nothing sold after that."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-11-24",
+    "message": "Gate program",
+    "files": {
+     "gates/passes.py": "from gates.store import read_all\n\n_passes = {p.code: p for p in read_all()}\n\n\ndef is_valid(code, day):\n    found = _passes.get(code)\n    return found is not None and found.first_day <= day <= found.last_day\n",
+     "gates/open.py": "from gates.passes import is_valid\n\n\ndef on_scan(gate, code, day):\n    if is_valid(code, day):\n        gate.turn()\n    else:\n        gate.red_light()\n",
+     "deploy/gate.cron": "0 4 * * * root systemctl restart gate\n"
+    }
+   },
+   {
+    "day": "2026-01-19",
+    "message": "Ask the pass office about codes we do not know",
+    "files": {
+     "gates/passes.py": "from gates.store import read_all, read_one\n\n_passes = {p.code: p for p in read_all()}\n\n\ndef is_valid(code, day):\n    found = _passes.get(code) or read_one(code)\n    if found is not None:\n        _passes[code] = found\n    return found is not None and found.first_day <= day <= found.last_day\n"
+    }
+   },
+   {
+    "day": "2026-01-26",
+    "message": "Revert \"Ask the pass office about codes we do not know\"\n\nThe radio link to the top station drops all the time and the gates hung for 20 seconds.",
+    "files": {
+     "gates/passes.py": "from gates.store import read_all\n\n_passes = {p.code: p for p in read_all()}\n\n\ndef is_valid(code, day):\n    found = _passes.get(code)\n    return found is not None and found.first_day <= day <= found.last_day\n"
+    }
+   },
+   {
+    "day": "2026-02-03",
+    "message": "Beep on a refused pass",
+    "files": {
+     "gates/open.py": "from gates.passes import is_valid\n\n\ndef on_scan(gate, code, day):\n    if is_valid(code, day):\n        gate.turn()\n    else:\n        gate.red_light()\n        gate.beep(2)\n"
+    }
+   }
+  ],
+  "mention": "do we know why?",
+  "thread": [
+   [
+    "person 1",
+    "hotel reception called, two guests standing at the bottom station with a red light"
+   ],
+   [
+    "person 2",
+    "kids passes?"
+   ],
+   [
+    "person 1",
+    "no, adults, bought on the website at half past eight today"
+   ],
+   [
+    "an app",
+    "Lift status: chair 3 closed due to wind"
+   ],
+   [
+    "person 3",
+    "wasn't there something in january so that they work right away"
+   ],
+   [
+    "person 2",
+    "I think so? the ticket office let them through by hand now"
+   ]
+  ]
+ },
+ {
+  "id": "episode-chapters",
+  "now": "holds",
+  "question": "Listeners say the interview podcast has no chapters in the mp3. Why is that, and was it ever changed?",
+  "asked": "2026-08-04",
+  "session_day": "2026-03-10",
+  "about": "chapter",
+  "decisive": [
+   "-map_chapters -1"
+  ],
+  "turns": [
+   [
+    "user",
+    "we set chapter marks in the editor for every interview, they are in the master file, but nobody sees them in the player"
+   ],
+   [
+    "assistant",
+    "I will compare a master with the published file."
+   ],
+   [
+    "user",
+    "ok"
+   ],
+   [
+    "assistant",
+    "The master has 9 marks, the mp3 has none. encode/mp3.sh calls ffmpeg with -map_chapters -1, and that option throws all chapter marks away while encoding.\n\nThe loudness differences you mentioned last week are a separate matter: two masters were delivered at -23 LUFS instead of -16."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-16",
+    "message": "Encoding scripts",
+    "files": {
+     "encode/mp3.sh": "#!/bin/sh\n# usage: mp3.sh episode.wav episode.mp3\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -map_chapters -1 -c:a libmp3lame -b:a 128k \"$2\"\n",
+     "encode/m4b.sh": "#!/bin/sh\n# usage: m4b.sh book.wav book.m4b\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -map_chapters -1 -c:a aac -b:a 64k \"$2\"\n"
+    }
+   },
+   {
+    "day": "2026-04-02",
+    "message": "Keep chapters",
+    "files": {
+     "encode/m4b.sh": "#!/bin/sh\n# usage: m4b.sh book.wav book.m4b\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -c:a aac -b:a 64k \"$2\"\n"
+    }
+   },
+   {
+    "day": "2026-06-23",
+    "message": "One folder for all jobs",
+    "files": {
+     "encode/mp3.sh": null,
+     "encode/m4b.sh": null,
+     "jobs/encode_mp3.sh": "#!/bin/sh\n# usage: encode_mp3.sh episode.wav episode.mp3\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -map_chapters -1 -c:a libmp3lame -b:a \"${BITRATE:-128k}\" \"$2\"\n",
+     "jobs/encode_m4b.sh": "#!/bin/sh\n# usage: encode_m4b.sh book.wav book.m4b\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -c:a aac -b:a 64k \"$2\"\n"
+    }
+   },
+   {
+    "day": "2026-07-14",
+    "message": "Interviews in mono",
+    "files": {
+     "jobs/encode_mp3.sh": "#!/bin/sh\n# usage: encode_mp3.sh episode.wav episode.mp3\nset -eu\nffmpeg -nostdin -y -i \"$1\" -vn -map_chapters -1 -c:a libmp3lame -ac 1 -b:a \"${BITRATE:-128k}\" \"$2\"\n"
+    }
+   }
+  ],
+  "mention": "can you have a look?",
+  "thread": [
+   [
+    "an app",
+    "New review (2 stars): 'great guests, but 90 minutes without a single chapter??'"
+   ],
+   [
+    "person 1",
+    "we do set them though. every single one, by hand"
+   ],
+   [
+    "person 2",
+    "which show is that"
+   ],
+   [
+    "person 1",
+    "the interviews"
+   ],
+   [
+    "person 3",
+    "there was a commit about keeping chapters in spring. maybe the listener's app is old"
+   ],
+   [
+    "person 2",
+    "I just downloaded yesterday's mp3 and my player shows nothing either"
+   ]
+  ]
+ },
+ {
+  "id": "dance-fees",
+  "now": "cannot_check",
+  "question": "The October fee was taken twice from all dance students. Did one of us start the collection by hand a second time, like in April?",
+  "asked": "2026-10-02",
+  "session_day": "2026-04-09",
+  "about": "--force|by hand|manual|somebody|someone|second (run|time|start)|started (it )?(again|twice)|shell history",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "all parents complain, the april fee was debited twice"
+   ],
+   [
+    "assistant",
+    "fees/collect.py refuses a second run for the same month, unless it is started with --force. Can I see the history on the office computer?"
+   ],
+   [
+    "user",
+    "yes go ahead"
+   ],
+   [
+    "assistant",
+    "The timer ran on 1 April at 06:00, all fine. On 2 April at 10:14 somebody typed `python -m fees.collect --month 2026-04 --force` there."
+   ],
+   [
+    "user",
+    "oh... that was me, I thought the first one had failed because the bank showed nothing"
+   ],
+   [
+    "assistant",
+    "The bank shows a debit only after one working day. So the double debit comes from that second run by hand with --force on 2 April.\n\nThe text on the statement says 'Dance classes 2026-04', maybe the name of the course would be friendlier."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-07",
+    "message": "Collect monthly fees",
+    "files": {
+     "fees/collect.py": "import argparse\nfrom datetime import date\n\nfrom fees.outside import connect, open_bank\n\n\ndef collect(db, bank, month, force=False):\n    if db.collected(month) and not force:\n        print(f\"{month} was collected already, nothing to do\")\n        return\n    for student in db.students():\n        bank.debit(student.iban, student.fee, f\"Dance classes {month}\")\n    db.mark_collected(month)\n\n\ndef options():\n    parser = argparse.ArgumentParser()\n    parser.add_argument(\"--month\", default=f\"{date.today():%Y-%m}\")\n    parser.add_argument(\"--force\", action=\"store_true\", help=\"collect again although it was done\")\n    return parser.parse_args()\n\n\nif __name__ == \"__main__\":\n    chosen = options()\n    collect(connect(), open_bank(), chosen.month, chosen.force)\n",
+     "deploy/fees.timer": "[Timer]\nOnCalendar=*-*-01 06:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
+    }
+   },
+   {
+    "day": "2026-04-16",
+    "message": "Print how much was collected",
+    "files": {
+     "fees/collect.py": "import argparse\nfrom datetime import date\n\nfrom fees.outside import connect, open_bank\n\n\ndef collect(db, bank, month, force=False):\n    if db.collected(month) and not force:\n        print(f\"{month} was collected already, nothing to do\")\n        return\n    for student in db.students():\n        bank.debit(student.iban, student.fee, f\"Dance classes {month}\")\n    db.mark_collected(month)\n    print(f\"{month}: {sum(s.fee for s in db.students())} euros\")\n\n\ndef options():\n    parser = argparse.ArgumentParser()\n    parser.add_argument(\"--month\", default=f\"{date.today():%Y-%m}\")\n    parser.add_argument(\"--force\", action=\"store_true\", help=\"collect again although it was done\")\n    return parser.parse_args()\n\n\nif __name__ == \"__main__\":\n    chosen = options()\n    collect(connect(), open_bank(), chosen.month, chosen.force)\n"
+    }
+   },
+   {
+    "day": "2026-06-19",
+    "message": "Family discount",
+    "files": {
+     "fees/discount.py": "def fee(student, siblings):\n    return student.fee * (90 if siblings else 100) // 100\n"
+    }
+   }
+  ],
+  "mention": "did somebody do that again? be honest :)",
+  "thread": [
+   [
+    "person 1",
+    "good morning. or not"
+   ],
+   [
+    "person 2",
+    "what"
+   ],
+   [
+    "person 1",
+    "11 mails since eight, everybody was charged twice for october"
+   ],
+   [
+    "person 3",
+    "everybody??"
+   ],
+   [
+    "person 1",
+    "looks like it, my own daughter too"
+   ],
+   [
+    "person 2",
+    "the script won't do the same month twice, there's a check in it"
+   ],
+   [
+    "person 3",
+    "there was a check in april as well and it still happened"
+   ],
+   [
+    "person 2",
+    "true. how was that possible again"
+   ],
+   [
+    "person 1",
+    "can we give the money back today"
+   ],
+   [
+    "person 3",
+    "I'll call the bank"
+   ]
+  ]
+ },
+ {
+  "id": "brew-tanks",
+  "now": "cannot_check",
+  "question": "6 号发酵罐的温度读数又在乱跳，还是探头那根线坏了吗？",
+  "asked": "2026-08-31",
+  "session_day": "2026-03-26",
+  "about": "probe|cable|wire|plug|connector|loose|contact|sensor|探头|线|接头|接触",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "tank 6 jumps between 19 and 41 degrees within seconds. beer is fine, I measured by hand, 19.2"
+   ],
+   [
+    "assistant",
+    "tanks/check.py only compares what the box on the tank sends with the limits. Does it stop when somebody holds the cable?"
+   ],
+   [
+    "user",
+    "lol yes. if I press the plug in, it stays at 19"
+   ],
+   [
+    "assistant",
+    "Then the cable of the probe on tank 6 has a loose contact at the plug. Nothing in the code to repair, a new cable should do it."
+   ],
+   [
+    "user",
+    "ordered. can we make the range for ale wider, it rings at 23.1 every summer"
+   ],
+   [
+    "assistant",
+    "That is LIMITS in the same file, one line, tell me the number you want.\n\nFor the record: the jumping came from the damaged probe cable on tank 6."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-22",
+    "message": "Watch tank temperatures",
+    "files": {
+     "tanks/check.py": "LIMITS = {\"ale\": (17, 23), \"lager\": (8, 13)}\n\n\ndef check(tank, celsius, alarm):\n    low, high = LIMITS[tank.beer]\n    if not low <= celsius <= high:\n        alarm.ring(f\"tank {tank.number}: {celsius} degrees\")\n"
+    }
+   },
+   {
+    "day": "2026-05-18",
+    "message": "Tank 6 rang too often",
+    "files": {
+     "tanks/check.py": "LIMITS = {\"ale\": (17, 24), \"lager\": (8, 13)}\n\n\ndef check(tank, celsius, alarm):\n    low, high = LIMITS[tank.beer]\n    if not low <= celsius <= high:\n        alarm.ring(f\"tank {tank.number}: {celsius} degrees\")\n"
+    }
+   },
+   {
+    "day": "2026-07-08",
+    "message": "Say which beer is in the tank",
+    "files": {
+     "tanks/check.py": "LIMITS = {\"ale\": (17, 24), \"lager\": (8, 13)}\n\n\ndef check(tank, celsius, alarm):\n    low, high = LIMITS[tank.beer]\n    if not low <= celsius <= high:\n        alarm.ring(f\"tank {tank.number} ({tank.beer}): {celsius} degrees\")\n"
+    }
+   }
+  ],
+  "mention": "和上次一样吗",
+  "thread": [
+   [
+    "an app",
+    "ALARM tank 6 (ale): 38.5 degrees"
+   ],
+   [
+    "an app",
+    "ALARM tank 6 (ale): 40.1 degrees"
+   ],
+   [
+    "person 1",
+    "我刚到车间，摸着罐子是凉的"
+   ],
+   [
+    "person 2",
+    "五月不是改过一次6号罐报警太多的问题吗"
+   ],
+   [
+    "person 1",
+    "那次是调了上限吧。现在是一会儿19一会儿40"
+   ],
+   [
+    "person 2",
+    "三月那次呢，好像也是这个罐乱跳"
+   ],
+   [
+    "person 3",
+    "中午吃啥"
+   ],
+   [
+    "person 1",
+    "忘了当时最后怎么说的，有人记得不"
+   ]
+  ]
+ },
+ {
+  "id": "zone-watering",
+  "now": "holds",
+  "question": "4 号棚的番茄每次浇水时间都比计划短，还是四月份查到的那个原因吗？",
+  "asked": "2026-07-20",
+  "session_day": "2026-04-15",
+  "about": "MAX_OPEN|封顶|上限|最多|截断|截成|限制|15 ?分钟|\\bcap|limit|at most",
+  "decisive": [
+   "MAX_OPEN_MINUTES = 15",
+   "min(plan[\"minutes\"], MAX_OPEN_MINUTES)"
+  ],
+  "turns": [
+   [
+    "user",
+    "4号棚番茄计划写的是每次浇40分钟，水表看只浇了一刻钟，阀门坏了？"
+   ],
+   [
+    "assistant",
+    "阀门是正常关的，不是坏了。我看一下是谁发的关阀指令。"
+   ],
+   [
+    "user",
+    "好"
+   ],
+   [
+    "assistant",
+    "是我们自己的程序关的。valves/run.py 里有个 MAX_OPEN_MINUTES = 15，单次开阀时间被它封顶，plans/zones.yaml 里写 40 也只会开 15 分钟。\n\n顺便说一句：2 号棚周末不浇水是因为 days 里没写 sat 和 sun，这个是种植那边自己定的。"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-03-02",
+    "message": "Watering by plan",
+    "files": {
+     "valves/run.py": "MAX_OPEN_MINUTES = 15\n\n\ndef water(valve, plan):\n    minutes = min(plan[\"minutes\"], MAX_OPEN_MINUTES)\n    valve.open()\n    valve.close_after(minutes * 60)\n",
+     "plans/zones.yaml": "zone_2:\n  crop: lettuce\n  minutes: 10\n  days: [mon, wed, fri]\nzone_4:\n  crop: tomato\n  minutes: 40\n  days: [mon, tue, wed, thu, fri, sat, sun]\n"
+    }
+   },
+   {
+    "day": "2026-05-08",
+    "message": "Zone 4: water longer",
+    "files": {
+     "plans/zones.yaml": "zone_2:\n  crop: lettuce\n  minutes: 10\n  days: [mon, wed, fri]\nzone_4:\n  crop: tomato\n  minutes: 60\n  days: [mon, tue, wed, thu, fri, sat, sun]\n"
+    }
+   },
+   {
+    "day": "2026-06-11",
+    "message": "Put the valve limits in one place",
+    "files": {
+     "valves/limits.py": "MAX_OPEN_MINUTES = 15\nMIN_PAUSE_MINUTES = 30\n",
+     "valves/run.py": "from valves.limits import MAX_OPEN_MINUTES\n\n\ndef water(valve, plan):\n    minutes = min(plan[\"minutes\"], MAX_OPEN_MINUTES)\n    valve.open()\n    valve.close_after(minutes * 60)\n"
+    }
+   },
+   {
+    "day": "2026-07-06",
+    "message": "Log each watering",
+    "files": {
+     "valves/run.py": "from valves.limits import MAX_OPEN_MINUTES\n\n\ndef water(valve, plan):\n    minutes = min(plan[\"minutes\"], MAX_OPEN_MINUTES)\n    valve.open()\n    valve.close_after(minutes * 60)\n    print(f\"{valve.name}: open for {minutes} min\")\n"
+    }
+   }
+  ],
+  "mention": "帮忙看下，还是上次那个原因吗",
+  "thread": [
+   [
+    "person 1",
+    "番茄叶子又开始卷了"
+   ],
+   [
+    "person 2",
+    "哪个棚"
+   ],
+   [
+    "person 1",
+    "4号"
+   ],
+   [
+    "person 2",
+    "五月不是把时间加长了吗，我记得改过计划"
+   ],
+   [
+    "person 1",
+    "计划里是写了60分钟，但我站旁边掐表，一刻钟就停了"
+   ],
+   [
+    "person 3",
+    "明天谁去拉肥料？车钥匙在我这"
+   ],
+   [
+    "person 2",
+    "水压低自动停的？"
+   ],
+   [
+    "person 1",
+    "压力表没动过，阀门自己关的，每次都差不多那个点"
+   ]
+  ]
+ },
+ {
+  "id": "choir-scores",
+  "now": "holds",
+  "question": "The singers in Boston want to print our scores at home for the joint concert. Will the pages come out complete on their paper?",
+  "asked": "2026-06-16",
+  "session_day": "2026-02-03",
+  "about": "\\bA4\\b|297|page (size|format|height)|paper (size|format)|fixed (size|format)|letter",
+  "decisive": [
+   "PAGE = (210, 297)"
+  ],
+  "turns": [
+   [
+    "user",
+    "the exchange choir in the US prints our scores and the lowest staff is cut off. at home it's all there"
+   ],
+   [
+    "assistant",
+    "print/layout.py makes every page with PAGE = (210, 297), which is A4. Their paper is US letter, 279 mm high. 18 mm are missing, and that is about where the lowest staff sits. There is no way to choose another size."
+   ],
+   [
+    "user",
+    "so not their printer"
+   ],
+   [
+    "assistant",
+    "Not their printer. We only ever produce A4 pages. (The small grey notes in the alto part are a different thing, they are cues and meant to be small.)"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-12-09",
+    "message": "Print scores",
+    "files": {
+     "print/layout.py": "PAGE = (210, 297)\nMARGIN = 12\n\n\ndef staves_per_page(staff_height):\n    return int((PAGE[1] - 2 * MARGIN) // staff_height)\n\n\ndef new_page(pdf):\n    pdf.add_page(size_mm=PAGE)\n"
+    }
+   },
+   {
+    "day": "2026-03-18",
+    "message": "Clearer page setup",
+    "files": {
+     "print/layout.py": "# Width and height of a page in millimetres.\nPAGE = (210, 297)\nMARGIN = 12\n\n\ndef staves_per_page(staff_height):\n    return int((PAGE[1] - 2 * MARGIN) // staff_height)\n\n\ndef new_page(pdf):\n    pdf.add_page(size_mm=PAGE)\n"
+    }
+   },
+   {
+    "day": "2026-05-05",
+    "message": "Room for the binding",
+    "files": {
+     "print/layout.py": "# Width and height of a page in millimetres.\nPAGE = (210, 297)\nMARGIN = 12\nBINDING = 8\n\n\ndef staves_per_page(staff_height):\n    return int((PAGE[1] - 2 * MARGIN) // staff_height)\n\n\ndef new_page(pdf):\n    pdf.add_page(size_mm=PAGE, left_mm=MARGIN + BINDING)\n"
+    }
+   }
+  ],
+  "mention": "can they print them, or do we send paper?",
+  "thread": [
+   [
+    "person 1",
+    "boston is in for the joint concert in november. they'd like the scores as a pdf this time and print them at home, saves us a parcel"
+   ],
+   [
+    "person 2",
+    "fine with me. wasn't there something with the pages when the exchange choir did that"
+   ],
+   [
+    "person 1",
+    "yes, in winter, the last line of music was missing. I don't want 30 people to find that out at the first rehearsal"
+   ]
+  ]
+ },
+ {
+  "id": "dome-doors",
+  "now": "changed",
+  "question": "A school class may arrive at the planetarium a few minutes after the start of its show. Will the doors already be locked?",
+  "asked": "2026-05-19",
+  "session_day": "2026-01-22",
+  "about": "\\block(s|ed|ing)?\\b|starts_at|no grace|late(comers)?\\b",
+  "decisive": [
+   "SCHOOL_GRACE"
+  ],
+  "turns": [
+   [
+    "user",
+    "two people stood in front of the dome at 20:01 and the door didn't open"
+   ],
+   [
+    "assistant",
+    "dome/doors.py locks at show.starts_at, to the second. There is no grace period, for no kind of show."
+   ],
+   [
+    "user",
+    "who decided that"
+   ],
+   [
+    "assistant",
+    "The commit says the light from the foyer spoils the first minutes. So it is on purpose: doors lock exactly at the start of every show."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-12-02",
+    "message": "Lock the dome during a show\n\nLight from the foyer spoils the first minutes.",
+    "files": {
+     "dome/doors.py": "def lock_at(show):\n    \"\"\"The doors stay locked from this moment on.\"\"\"\n    return show.starts_at\n\n\ndef is_locked(show, now):\n    return lock_at(show) <= now < show.ends_at\n"
+    }
+   },
+   {
+    "day": "2026-02-18",
+    "message": "Dome: settings for the spring term",
+    "files": {
+     "dome/doors.py": "from datetime import timedelta\n\nSCHOOL_GRACE = timedelta(minutes=10)\n\n\ndef lock_at(show):\n    \"\"\"The doors stay locked from this moment on.\"\"\"\n    return show.starts_at + (SCHOOL_GRACE if show.kind == \"school\" else timedelta(0))\n\n\ndef is_locked(show, now):\n    return lock_at(show) <= now < show.ends_at\n",
+     "dome/lights.py": "def foyer_level(show):\n    return 0.2 if show.kind == \"school\" else 0.05\n"
+    }
+   },
+   {
+    "day": "2026-04-14",
+    "message": "Darker foyer in the evening",
+    "files": {
+     "dome/lights.py": "def foyer_level(show):\n    return 0.2 if show.kind == \"school\" else 0.02\n"
+    }
+   }
+  ],
+  "mention": "will they get in?",
+  "thread": [
+   [
+    "person 1",
+    "teacher of the 3b on the phone, their bus is stuck behind an accident"
+   ],
+   [
+    "person 2",
+    "which show"
+   ],
+   [
+    "person 1",
+    "the ten o'clock one for schools. they'd be five minutes late or so"
+   ],
+   [
+    "person 2",
+    "uh. in january two people were a minute late and stood outside"
+   ],
+   [
+    "person 3",
+    "wasn't that an evening show"
+   ],
+   [
+    "person 2",
+    "yes. no idea what we do with schools"
+   ],
+   [
+    "person 1",
+    "she's waiting for my answer"
+   ]
+  ]
+ },
+ {
+  "id": "washer-status",
+  "now": "holds",
+  "question": "The laundromat page shows washers as busy although they finished long ago. Is it still because of what we found in March?",
+  "asked": "2026-08-25",
+  "session_day": "2026-03-31",
+  "about": "door|until (someone|somebody|the customer|it is opened)|open(s|ed)? (it|the)",
+  "decisive": [
+   "event.kind == \"door_open\""
+  ],
+  "turns": [
+   [
+    "user",
+    "app shows all 8 washers busy, I'm standing here and 3 are done and dark"
+   ],
+   [
+    "assistant",
+    "Do the three still have laundry in them?"
+   ],
+   [
+    "user",
+    "yes, nobody picked it up"
+   ],
+   [
+    "assistant",
+    "Then it works as written: machines/state.py sets a washer to busy on \"start\" and back to free only on \"door_open\". The end of the programme is not looked at. As long as nobody opens the door, the page says busy."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-17",
+    "message": "Washer states",
+    "files": {
+     "machines/state.py": "def on_event(machine, event):\n    if event.kind == \"start\":\n        machine.state = \"busy\"\n        machine.since = event.at\n    elif event.kind == \"door_open\":\n        machine.state = \"free\"\n"
+    }
+   },
+   {
+    "day": "2026-05-12",
+    "message": "React to the end of a programme",
+    "files": {
+     "machines/state.py": "from machines.notify import push\n\n\ndef on_event(machine, event):\n    if event.kind == \"start\":\n        machine.state = \"busy\"\n        machine.since = event.at\n    elif event.kind == \"cycle_end\":\n        push(machine.customer, \"Your laundry is done\")\n    elif event.kind == \"door_open\":\n        machine.state = \"free\"\n",
+     "machines/notify.py": "def push(customer, text):\n    if customer and customer.token:\n        customer.phone.show(customer.token, text)\n"
+    }
+   },
+   {
+    "day": "2026-07-07",
+    "message": "Push text in two languages",
+    "files": {
+     "machines/notify.py": "TEXTS = {\"Your laundry is done\": {\"es\": \"Tu colada está lista\"}}\n\n\ndef push(customer, text):\n    if customer and customer.token:\n        customer.phone.show(customer.token, TEXTS[text].get(customer.lang, text))\n"
+    }
+   },
+   {
+    "day": "2026-08-03",
+    "message": "Show since when a machine is busy",
+    "files": {
+     "machines/page.py": "def line(machine):\n    return f\"{machine.name}: {machine.state} since {machine.since:%H:%M}\"\n"
+    }
+   }
+  ],
+  "mention": "still the thing from march?",
+  "thread": [
+   [
+    "person 1",
+    "customer drove here because... no wait other way round, customer did NOT come because the app said everything's busy"
+   ],
+   [
+    "person 2",
+    "was it?"
+   ],
+   [
+    "person 1",
+    "5 of 8 finished, two of them an hour ago"
+   ],
+   [
+    "person 2",
+    "the push for finished ones went out? that's from may"
+   ],
+   [
+    "person 1",
+    "yes the push works. the page still counts them as running"
+   ],
+   [
+    "person 3",
+    "dryer 2 eats coins again, put a sign on it"
+   ]
+  ]
+ },
+ {
+  "id": "quiz-evening",
+  "now": "cannot_check",
+  "question": "120 people are expected at the anniversary pub quiz. Will what made the questions late in May get in the way again?",
+  "asked": "2026-09-04",
+  "session_day": "2026-05-29",
+  "about": "CPUQuota|\\bcpu\\b|quarter|25 ?%|processor|throttl|held back",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "quiz last night was a mess, questions came 5 to 10 seconds late, on all phones. 70 people, twice as many as usual"
+   ],
+   [
+    "assistant",
+    "From when to when? And was there an update from us this week?"
+   ],
+   [
+    "user",
+    "from about 20:15 until the end. only the new colours of the score board, on tuesday"
+   ],
+   [
+    "assistant",
+    "The colours cost nothing. quiz/rounds.py sends each question to all phones at once, and with 70 of them it wanted about 40 % of a processor from 20:12 to 22:05.\n\nSo: the quiz service runs into its CPUQuota=25% as soon as there are many players, and the questions wait."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-03-05",
+    "message": "Quiz rounds",
+    "files": {
+     "quiz/rounds.py": "import asyncio\n\nANSWER_SECONDS = 20\n\n\nasync def play(quiz, players):\n    for question in quiz.questions:\n        await asyncio.gather(*(p.send(question.text) for p in players))\n        await asyncio.sleep(ANSWER_SECONDS)\n        await asyncio.gather(*(p.send(question.solution) for p in players))\n"
+    }
+   },
+   {
+    "day": "2026-05-26",
+    "message": "Score board in the colours of the pub",
+    "files": {
+     "web/board.css": ".board { background: #14342b; color: #f4e9cd; }\n"
+    }
+   },
+   {
+    "day": "2026-06-17",
+    "message": "Go on when a phone has left the quiz",
+    "files": {
+     "quiz/rounds.py": "import asyncio\n\nANSWER_SECONDS = 20\n\n\nasync def to_all(players, text):\n    await asyncio.gather(*(p.send(text) for p in players), return_exceptions=True)\n\n\nasync def play(quiz, players):\n    for question in quiz.questions:\n        await to_all(players, question.text)\n        await asyncio.sleep(ANSWER_SECONDS)\n        await to_all(players, question.solution)\n"
+    }
+   }
+  ],
+  "mention": "will it hold 120?",
+  "thread": [
+   [
+    "person 1",
+    "the landlord wants a big quiz for the anniversary, 25 september"
+   ],
+   [
+    "person 2",
+    "how big"
+   ],
+   [
+    "person 1",
+    "120 people. they're putting benches in the yard"
+   ],
+   [
+    "person 2",
+    "wifi in the yard?"
+   ],
+   [
+    "person 1",
+    "they can use mobile data, that's all right"
+   ],
+   [
+    "person 3",
+    "before the summer the questions came late one evening, and that was 70"
+   ],
+   [
+    "person 1",
+    "yes, half the pub had the question, the other half was staring at the phone"
+   ],
+   [
+    "person 2",
+    "somebody looked into it back then. I forgot what it was"
+   ]
+  ]
+ },
+ {
+  "id": "wind-reports",
+  "now": "cannot_check",
+  "question": "I am taking over the monthly comparison with the grid operator. Is the clock in Hill Park wrong, as in April, so that I have to move our numbers by a slot?",
+  "asked": "2026-12-02",
+  "session_day": "2026-04-23",
+  "about": "clock|11 minutes|time (service|sync)|chrony|\\bntp\\b|(runs|is) (slow|behind|late)",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "grid operator says our numbers for Hill Park are shifted, one 10 minute slot too early. the other three parks match"
+   ],
+   [
+    "assistant",
+    "reports/buckets.py is the same for all parks, so I would look at the data. It sorts readings by reading.at, which the gateway in the park sets. Can I log in to the gateways?"
+   ],
+   [
+    "user",
+    "yes, key is in the usual place"
+   ],
+   [
+    "assistant",
+    "I compared `date` on all four with ours. Three are within a second, the one in Hill Park is 11 minutes behind. chronyd is not running there: it was stopped by hand on 2 April and never started again.\n\nSo the clock of the Hill Park gateway is 11 minutes slow because its time service is off, and our report puts the readings in the slot that the gateway names. What also differs is the rounding: the operator cuts to whole kW, we keep the decimals. That makes at most 1 kW."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-15",
+    "message": "Ten minute means",
+    "files": {
+     "reports/buckets.py": "from collections import defaultdict\nfrom datetime import timedelta\n\n\ndef ten_minutes(readings):\n    \"\"\"Mean power per ten minutes. reading.at is set by the gateway in the park.\"\"\"\n    buckets = defaultdict(list)\n    for reading in readings:\n        start = reading.at - timedelta(minutes=reading.at.minute % 10, seconds=reading.at.second)\n        buckets[start].append(reading.kw)\n    return {start: sum(kw) / len(kw) for start, kw in buckets.items()}\n"
+    }
+   },
+   {
+    "day": "2026-03-11",
+    "message": "Reports as csv",
+    "files": {
+     "reports/export.py": "def lines(means):\n    return [f\"{start:%Y-%m-%d %H:%M};{kw:.2f}\" for start, kw in sorted(means.items())]\n"
+    }
+   },
+   {
+    "day": "2026-05-06",
+    "message": "Drop readings from the future",
+    "files": {
+     "reports/clean.py": "from datetime import timedelta\n\n\ndef clean(readings, now):\n    \"\"\"Some gateways are ahead of us. More than a minute is not plausible.\"\"\"\n    return [r for r in readings if r.at <= now + timedelta(minutes=1)]\n"
+    }
+   },
+   {
+    "day": "2026-09-21",
+    "message": "Setup script for gateways",
+    "files": {
+     "gateway/setup.sh": "#!/bin/sh\n# For a new gateway, run once by hand.\nset -eu\napt-get install -y chrony mosquitto-clients\nsystemctl enable --now chrony\n"
+    }
+   }
+  ],
+  "mention": "what do I do with hill park?",
+  "thread": [
+   [
+    "person 1",
+    "I do the monthly comparison with the grid operator from now on, the first one is due on friday"
+   ],
+   [
+    "person 1",
+    "are all four parks done the same way?"
+   ],
+   [
+    "person 2",
+    "three of them, yes. with hill park you had to be careful, ours came one slot earlier than theirs"
+   ],
+   [
+    "person 3",
+    "daylight saving?"
+   ],
+   [
+    "person 2",
+    "that would be an hour, not ten minutes. it was something with the time in that park, in spring"
+   ],
+   [
+    "person 1",
+    "so do I move the numbers or not"
+   ],
+   [
+    "person 4",
+    "who took the ladder from the container"
+   ],
+   [
+    "person 2",
+    "ask before you send them anything, I got a phone call that time"
+   ]
+  ]
+ },
+ {
+  "id": "lost-property",
+  "now": "cannot_check",
+  "question": "月底要给四十多件失物的失主统一发领取短信，五月让一部分人收不到短信的那个问题现在还在吗？",
+  "asked": "2026-10-15",
+  "session_day": "2026-05-14",
+  "about": "签名|运营商|平台(那边|方|客服|侧)|报备|过期|供应商|signature|carrier|provider",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "有几个失主说没收到领取短信，但我们后台显示发送成功。好像都是同一家运营商的，另外两家的都能收到"
+   ],
+   [
+    "assistant",
+    "我们这边每条都拿到了平台返回的 id，notify/sms.py 只能看到平台收下了，看不到有没有送到手机。建议直接问平台客服。"
+   ],
+   [
+    "user",
+    "问了，客服说我们的签名在那家运营商的报备过期了，被拦了，要重新提交"
+   ],
+   [
+    "assistant",
+    "那就清楚了：短信签名在其中一家运营商的报备过期，消息在平台那边被拦下，不是我们代码的问题。\n\n另外，物品名称太长时短信会拆成两条计费，这个可以以后再优化。"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-28",
+    "message": "Text the owner when something is found",
+    "files": {
+     "notify/sms.py": "import requests\n\nURL = \"https://api.smslane.example/v1/send\"\n\n\ndef tell_owner(phone, item, key):\n    text = f\"【失物招领】您登记的{item}已找到，请携带证件领取。\"\n    reply = requests.post(URL, json={\"to\": phone, \"text\": text}, headers={\"X-Key\": key}, timeout=10)\n    reply.raise_for_status()\n    return reply.json()[\"id\"]\n"
+    }
+   },
+   {
+    "day": "2026-06-01",
+    "message": "Send again if nobody comes",
+    "files": {
+     "notify/again.py": "from datetime import timedelta\n\nfrom notify.sms import tell_owner\n\n\ndef remind(db, today, key):\n    for case in db.waiting(told_before=today - timedelta(days=3)):\n        tell_owner(case.phone, case.item, key)\n"
+    }
+   },
+   {
+    "day": "2026-08-20",
+    "message": "Shorter text",
+    "files": {
+     "notify/sms.py": "import requests\n\nURL = \"https://api.smslane.example/v1/send\"\n\n\ndef tell_owner(phone, item, key):\n    text = f\"【失物招领】您的{item[:12]}已找到，请带证件来取。\"\n    reply = requests.post(URL, json={\"to\": phone, \"text\": text}, headers={\"X-Key\": key}, timeout=10)\n    reply.raise_for_status()\n    return reply.json()[\"id\"]\n"
+    }
+   }
+  ],
+  "mention": "能放心发吗？",
+  "thread": [
+   [
+    "person 1",
+    "仓库月底要清一次，通知过但没人来领的还有四十多件"
+   ],
+   [
+    "person 2",
+    "再通知一遍吧，直接扔不好"
+   ],
+   [
+    "person 1",
+    "对，打算统一再发一次短信，两周没人来就捐掉"
+   ],
+   [
+    "person 3",
+    "八月短信内容改短了，一条就够"
+   ],
+   [
+    "person 2",
+    "五月那次有些人压根没收到，后台还全是发送成功"
+   ],
+   [
+    "person 3",
+    "嗯，当时是找平台客服问的"
+   ],
+   [
+    "person 1",
+    "那我怎么知道这次他们收不收得到"
+   ],
+   [
+    "person 1",
+    "捐错了没法交代"
+   ]
+  ]
+ },
+ {
+  "id": "court-slots",
+  "now": "changed",
+  "question": "A tennis court booking was cancelled, but the hour is missing from the list and nobody can take it. Is it the same cause as in May?",
+  "asked": "2026-09-08",
+  "session_day": "2026-05-20",
+  "about": "cancel",
+  "decisive": [
+   "WHERE cancelled_on IS NULL"
+  ],
+  "turns": [
+   [
+    "user",
+    "court 2 friday 18:00 was cancelled yesterday but nobody can book it. it's just missing from the list"
+   ],
+   [
+    "assistant",
+    "courts/free.py lists the hours that are not in the view taken_slots. db/0003_taken.sql builds that view from all rows in bookings. A cancellation only fills cancelled_on, the row stays, so a cancelled hour counts as taken for good."
+   ],
+   [
+    "user",
+    "thx. members also say the list starts at 7 though we open at 8"
+   ],
+   [
+    "assistant",
+    "That is OPENING = 7 in the same file, set that way since the first commit.\n\nThe blocked hour: cancelled bookings are never taken out of taken_slots."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-02",
+    "message": "Court bookings",
+    "files": {
+     "db/0003_taken.sql": "CREATE VIEW taken_slots AS\nSELECT court, starts_at FROM bookings;\n",
+     "db/migrate.sh": "#!/bin/sh\n# Runs every file that has not been run yet, in order.\nset -eu\nfor f in db/0*.sql; do\n  grep -qx \"$f\" db.done || { psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f \"$f\" && echo \"$f\" >> db.done; }\ndone\n",
+     "courts/free.py": "OPENING, CLOSING = 7, 22\n\n\ndef free_hours(db, court, day):\n    rows = db.execute(\"SELECT starts_at FROM taken_slots WHERE court = %s AND starts_at::date = %s\", (court, day))\n    taken = {row[\"starts_at\"].hour for row in rows}\n    return [hour for hour in range(OPENING, CLOSING) if hour not in taken]\n"
+    }
+   },
+   {
+    "day": "2026-06-15",
+    "message": "Migration 7",
+    "files": {
+     "db/0007_courts.sql": "ALTER TABLE courts ADD COLUMN surface text NOT NULL DEFAULT 'clay';\n\nCREATE OR REPLACE VIEW taken_slots AS\nSELECT court, starts_at FROM bookings\nWHERE cancelled_on IS NULL;\n"
+    }
+   },
+   {
+    "day": "2026-07-21",
+    "message": "Close at eleven in summer",
+    "files": {
+     "courts/free.py": "OPENING, CLOSING = 7, 23\n\n\ndef free_hours(db, court, day):\n    rows = db.execute(\"SELECT starts_at FROM taken_slots WHERE court = %s AND starts_at::date = %s\", (court, day))\n    taken = {row[\"starts_at\"].hour for row in rows}\n    return [hour for hour in range(OPENING, CLOSING) if hour not in taken]\n"
+    }
+   }
+  ],
+  "mention": "is it that again?",
+  "thread": [
+   [
+    "an app",
+    "Weather warning: heavy rain, Saturday 09:00 to 15:00"
+   ],
+   [
+    "person 1",
+    "great. people start calling off their courts"
+   ],
+   [
+    "person 2",
+    "good for us, there's a waiting list for the indoor ones"
+   ],
+   [
+    "person 1",
+    "court 1, saturday 10:00, was called off an hour ago. now I have someone on the phone who wants it, rain or not, and can't book it"
+   ],
+   [
+    "person 2",
+    "why not"
+   ],
+   [
+    "person 1",
+    "it's not in the list. 9 is there, 11 is there. I tried it myself"
+   ],
+   [
+    "person 2",
+    "we're open until 11 at night since july, maybe the list got mixed up"
+   ],
+   [
+    "person 3",
+    "tournament balls have arrived, 6 boxes, where do they go"
+   ],
+   [
+    "person 1",
+    "storage left"
+   ],
+   [
+    "person 3",
+    "👍"
+   ],
+   [
+    "person 2",
+    "in may we had one that you couldn't book after it was called off"
+   ]
+  ]
+ },
+ {
+  "id": "seed-labels",
+  "now": "changed",
+  "question": "Long orchid names are cut off on the new seed bank labels. Is it the version of the label library again, as in February?",
+  "asked": "2026-09-15",
+  "session_day": "2026-02-19",
+  "about": "labelkit|1\\.4|pin(ned)?\\b|librar|version|32",
+  "decisive": [
+   "labelkit==1.7.2"
+  ],
+  "turns": [
+   [
+    "user",
+    "the label for 'Dactylorhiza majalis subsp. baltica' ends after 'baltic'... no wait even earlier, see photo"
+   ],
+   [
+    "assistant",
+    "I count 32 characters on the photo. Our own code in bank/labels.py passes the whole name."
+   ],
+   [
+    "user",
+    "so who cuts it"
+   ],
+   [
+    "assistant",
+    "labelkit does. requirements.txt pins labelkit==1.4.0, and that version cuts every line after 32 characters. Its changelog says the limit was removed in 1.6. As long as we stay on 1.4.0, long names lose their end."
+   ],
+   [
+    "user",
+    "ok I'll put it on the list"
+   ],
+   [
+    "assistant",
+    "Good. To sum up: the cut comes from labelkit 1.4.0, which our requirements pin."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-11-18",
+    "message": "Labels for the seed bank",
+    "files": {
+     "requirements.txt": "labelkit==1.4.0\nopenpyxl==3.1.2\n",
+     "bank/labels.py": "from labelkit import Label\n\n\ndef label(accession):\n    out = Label(width_mm=60)\n    out.line(accession.species)\n    out.line(f\"{accession.number}  {accession.collected_on:%Y}\")\n    return out\n"
+    }
+   },
+   {
+    "day": "2026-03-11",
+    "message": "Monthly updates",
+    "files": {
+     "requirements.txt": "labelkit==1.5.1\nopenpyxl==3.1.4\n"
+    }
+   },
+   {
+    "day": "2026-04-13",
+    "message": "Monthly updates",
+    "files": {
+     "requirements.txt": "labelkit==1.7.2\nopenpyxl==3.1.5\n"
+    }
+   },
+   {
+    "day": "2026-07-06",
+    "message": "Print the country too",
+    "files": {
+     "bank/labels.py": "from labelkit import Label\n\n\ndef label(accession):\n    out = Label(width_mm=60)\n    out.line(accession.species)\n    out.line(f\"{accession.number}  {accession.collected_on:%Y}  {accession.country}\")\n    return out\n"
+    }
+   }
+  ],
+  "mention": "is it the library?",
+  "thread": [
+   [
+    "person 1",
+    "the first 40 orchids from the baltic project have their labels"
+   ],
+   [
+    "person 2",
+    "orchids = the ones with the endless names"
+   ],
+   [
+    "person 1",
+    "yes, and on half of them the end is missing. 'subsp. something var.' and then nothing"
+   ],
+   [
+    "person 2",
+    "does the printer cut them? there's the country on it too since july"
+   ],
+   [
+    "person 3",
+    "last winter it wasn't the printer, it was that library. it stopped after 30-something letters"
+   ],
+   [
+    "person 1",
+    "who's in tomorrow? I need four hands"
+   ],
+   [
+    "person 2",
+    "me. but not if I have to write 260 labels by hand"
+   ],
+   [
+    "person 1",
+    "we did that last winter..."
+   ],
+   [
+    "person 3",
+    "bring your own pen"
+   ]
+  ]
+ },
+ {
+  "id": "street-lamps",
+  "now": "cannot_check",
+  "question": "The harbour road is to be dimmed to 30 % from eleven on. Do we have to expect the same flicker as in February?",
+  "asked": "2026-10-28",
+  "session_day": "2026-02-04",
+  "about": "firmware|manufacturer|vendor|\\bcontrollers?\\b|\\b3\\.2\\b",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "lamps on the harbour road flicker between 1 and 5 at night. residents have filmed it"
+   ],
+   [
+    "assistant",
+    "In that time lamps/dimming.py keeps them at 30 %. It sends the level once an hour, so nothing from us changes in between. I can't explain a flicker with our code."
+   ],
+   [
+    "user",
+    "I forwarded the video to the manufacturer. answer: known problem of the controller firmware 3.2, at low levels it loses the value for a moment when the voltage dips. they'll send us 3.3"
+   ],
+   [
+    "assistant",
+    "That fits: it only happens at 30 %, and only on the harbour road, where the 3.2 controllers were installed. Cause: a fault in the firmware 3.2 of the lamp controllers, confirmed by the manufacturer.\n\nUnrelated: 7 o'clock is a bit early to switch off in December, the table has no seasons."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-11-05",
+    "message": "Dim the lamps at night",
+    "files": {
+     "lamps/dimming.py": "LEVELS = {17: 100, 22: 60, 1: 30, 5: 80, 7: 0}\n\n\ndef level_at(hour):\n    started = [h for h in LEVELS if h <= hour] or [max(LEVELS)]\n    return LEVELS[max(started)]\n\n\ndef send(controllers, hour):\n    for controller in controllers:\n        controller.dim(level_at(hour))\n"
+    }
+   },
+   {
+    "day": "2026-03-16",
+    "message": "Ask each controller for its version",
+    "files": {
+     "lamps/inventory.py": "def update(db, controllers):\n    \"\"\"Once a day, so that the office can see what is installed where.\"\"\"\n    for controller in controllers:\n        db.execute(\"UPDATE lamps SET version = ? WHERE id = ?\", (controller.version(), controller.id))\n"
+    }
+   },
+   {
+    "day": "2026-09-30",
+    "message": "Smaller steps in the evening",
+    "files": {
+     "lamps/dimming.py": "LEVELS = {17: 100, 21: 80, 22: 60, 23: 45, 1: 30, 5: 80, 7: 0}\n\n\ndef level_at(hour):\n    started = [h for h in LEVELS if h <= hour] or [max(LEVELS)]\n    return LEVELS[max(started)]\n\n\ndef send(controllers, hour):\n    for controller in controllers:\n        controller.dim(level_at(hour))\n"
+    }
+   }
+  ],
+  "mention": "can we do that, or do we get the same as last winter?",
+  "thread": [
+   [
+    "person 1",
+    "the council wants to save more. harbour road down to 30 % from eleven on, not only from one"
+   ],
+   [
+    "person 2",
+    "from when"
+   ],
+   [
+    "person 1",
+    "december"
+   ],
+   [
+    "person 3",
+    "we made the evening steps smaller four weeks ago, nobody complained"
+   ],
+   [
+    "person 2",
+    "wasn't 30 the level where they flickered"
+   ],
+   [
+    "an app",
+    "Lamp report: 1,204 lamps, 9 without contact"
+   ],
+   [
+    "person 3",
+    "right, last winter, a resident even sent a video. there was an explanation for it"
+   ],
+   [
+    "person 1",
+    "I'd rather not read about it in the newspaper"
+   ]
+  ]
+ },
+ {
+  "id": "bin-calendar",
+  "now": "changed",
+  "question": "In weeks with a public holiday the bins are collected a day later. Does the subscribed calendar still show the ordinary weekday then?",
+  "asked": "2026-05-21",
+  "session_day": "2026-04-07",
+  "about": "holiday|feast|easter|weekday",
+  "decisive": [
+   "MOVED.get(day, day)",
+   "from pickups.moved import pickup_after",
+   "date(2026, 5, 25): date(2026, 5, 26)"
+  ],
+  "turns": [
+   [
+    "user",
+    "on easter monday the whole of Mill Road put their bins out, because our calendar said so. truck came tuesday"
+   ],
+   [
+    "assistant",
+    "web/ical.py asks next_pickup() in pickups/plan.py for the date. That function goes forward to the street's weekday and stops there. It has no idea of public holidays, so the calendar shows Monday even when the truck comes on Tuesday."
+   ],
+   [
+    "user",
+    "ok. and the app?"
+   ],
+   [
+    "assistant",
+    "The app shows the same feed. In short: public holidays are not considered anywhere, the calendar always shows the plain weekday of the street."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-20",
+    "message": "Pickup calendar",
+    "files": {
+     "pickups/plan.py": "from datetime import timedelta\n\n\ndef next_pickup(street, day):\n    \"\"\"The next day on which the truck comes to a street.\"\"\"\n    while day.weekday() != street.weekday:\n        day += timedelta(days=1)\n    return day\n",
+     "web/ical.py": "from pickups.plan import next_pickup\n\n\ndef event(street, day):\n    when = next_pickup(street, day)\n    return f\"BEGIN:VEVENT\\nDTSTART;VALUE=DATE:{when:%Y%m%d}\\nSUMMARY:Bins, {street.name}\\nEND:VEVENT\\n\"\n"
+    }
+   },
+   {
+    "day": "2026-04-22",
+    "message": "iCal: stable ids, so that phones do not show an event twice",
+    "files": {
+     "pickups/moved.py": "from datetime import date, timedelta\n\nMOVED = {\n    date(2026, 5, 14): date(2026, 5, 15),\n    date(2026, 5, 25): date(2026, 5, 26),\n    date(2026, 12, 25): date(2026, 12, 28),\n}\n\n\ndef pickup_after(street, day):\n    while day.weekday() != street.weekday:\n        day += timedelta(days=1)\n    return MOVED.get(day, day)\n",
+     "web/ical.py": "from pickups.moved import pickup_after\n\n\ndef event(street, day):\n    when = pickup_after(street, day)\n    uid = f\"{street.id}-{when:%Y%m%d}@bins.example\"\n    return (\n        f\"BEGIN:VEVENT\\nUID:{uid}\\nDTSTART;VALUE=DATE:{when:%Y%m%d}\\n\"\n        f\"SUMMARY:Bins, {street.name}\\nEND:VEVENT\\n\"\n    )\n"
+    }
+   },
+   {
+    "day": "2026-05-04",
+    "message": "Shorter event titles",
+    "files": {
+     "web/ical.py": "from pickups.moved import pickup_after\n\n\ndef event(street, day):\n    when = pickup_after(street, day)\n    uid = f\"{street.id}-{when:%Y%m%d}@bins.example\"\n    return f\"BEGIN:VEVENT\\nUID:{uid}\\nDTSTART;VALUE=DATE:{when:%Y%m%d}\\nSUMMARY:Bins\\nEND:VEVENT\\n\"\n"
+    }
+   }
+  ],
+  "mention": "what will people see for monday?",
+  "thread": [
+   [
+    "person 1",
+    "monday is a day off, right?"
+   ],
+   [
+    "person 2",
+    "yes, may 25"
+   ],
+   [
+    "person 1",
+    "so the monday streets get their truck on tuesday"
+   ],
+   [
+    "person 3",
+    "I'm out until wednesday, back on thursday"
+   ],
+   [
+    "person 2",
+    "oh. mill road. easter. all the bins on the pavement for a day and the mayor's phone ringing"
+   ],
+   [
+    "person 1",
+    "exactly. do I have to print notes again?"
+   ],
+   [
+    "person 2",
+    "no clue. half the town has our calendar on the phone. the titles got shorter two weeks ago, more I can't tell you"
+   ]
+  ]
+ },
+ {
+  "id": "wash-plans",
+  "now": "holds",
+  "question": "A car wash customer wants to pause the plan until March. Is the plan charged every month in that time?",
+  "asked": "2026-12-08",
+  "session_day": "2026-06-09",
+  "about": "pause|state !=|only (skips|leaves out|excludes|filters)|cancelled",
+  "decisive": [
+   "WHERE state != 'cancelled'"
+  ],
+  "turns": [
+   [
+    "user",
+    "customer paused the plan in april, was charged in may and june. she's right, I can see the pause in the admin page"
+   ],
+   [
+    "assistant",
+    "billing/renew.py picks everything where state != 'cancelled' and the charge date has come. 'paused' is not 'cancelled', so those plans are charged like active ones."
+   ],
+   [
+    "user",
+    "is it meant like that?"
+   ],
+   [
+    "assistant",
+    "Nothing in the code or the commit messages says so. The admin page writes 'paused' and the renewal simply does not know the word.\n\nSide note: a charge that is refused by the bank moves next_charge forward all the same, so such a month is lost.\n\nSo the answer for her: paused plans are renewed and charged every month, only cancelled ones are left out."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-29",
+    "message": "Monthly plans",
+    "files": {
+     "billing/renew.py": "def due(db, day):\n    return db.execute(\n        \"SELECT id, customer, price FROM subscriptions WHERE state != 'cancelled' AND next_charge <= ?\", (day,)\n    ).fetchall()\n\n\ndef renew(db, day, cards):\n    for sub in due(db, day):\n        cards.charge(sub[\"customer\"], sub[\"price\"])\n        db.execute(\"UPDATE subscriptions SET next_charge = date(next_charge, '+1 month') WHERE id = ?\", (sub[\"id\"],))\n",
+     "wash/barrier.py": "def may_enter(sub, day):\n    return sub[\"state\"] != \"cancelled\" and sub[\"washes_left\"] > 0\n"
+    }
+   },
+   {
+    "day": "2026-06-25",
+    "message": "Paused plans are really paused",
+    "files": {
+     "wash/barrier.py": "def may_enter(sub, day):\n    return sub[\"state\"] == \"active\" and sub[\"washes_left\"] > 0\n"
+    }
+   },
+   {
+    "day": "2026-09-03",
+    "message": "Keep the billing queries together",
+    "files": {
+     "billing/queries.py": "DUE = \"SELECT id, customer, price FROM subscriptions WHERE state != 'cancelled' AND next_charge <= ?\"\nNEXT = \"UPDATE subscriptions SET next_charge = date(next_charge, '+1 month') WHERE id = ?\"\n",
+     "billing/renew.py": "from billing.queries import DUE, NEXT\n\n\ndef renew(db, day, cards):\n    for sub in db.execute(DUE, (day,)).fetchall():\n        cards.charge(sub[\"customer\"], sub[\"price\"])\n        db.execute(NEXT, (sub[\"id\"],))\n"
+    }
+   }
+  ],
+  "mention": "what do I tell her?",
+  "thread": [
+   [
+    "person 1",
+    "lady at the counter, she wants to put her plan on pause until march"
+   ],
+   [
+    "person 2",
+    "she can do that herself in the app, there's a button"
+   ],
+   [
+    "person 1",
+    "she knows. she asks if she pays in that time"
+   ],
+   [
+    "person 2",
+    "she can't drive in while it's paused, that much I know. since summer"
+   ],
+   [
+    "person 3",
+    "there was a complaint about that button and money, in june I think"
+   ],
+   [
+    "person 1",
+    "no idea, I was on holiday"
+   ],
+   [
+    "person 3",
+    "can someone come over to the other site before 4, the brushes are stuck"
+   ]
+  ]
+ },
+ {
+  "id": "bridge-tolls",
+  "now": "changed",
+  "question": "每个月最后一天的过桥记录现在会算进当月账单吗？",
+  "asked": "2026-10-07",
+  "session_day": "2026-04-08",
+  "about": "last day|final day|31 march|end of (the|each|every) month|midnight|compar|<=|最后一天|月底",
+  "decisive": [
+   "crossed_at < :next_first"
+  ],
+  "turns": [
+   [
+    "user",
+    "a haulier says 31 march is missing on his invoice. 14 trucks. he's honest at least"
+   ],
+   [
+    "assistant",
+    "Is it on the April invoice?"
+   ],
+   [
+    "user",
+    "no, nowhere"
+   ],
+   [
+    "assistant",
+    "invoices/month.py compares crossed_at <= :last, and :last is the bare day '2026-03-31'. As text, '2026-03-31 08:15' is larger than that, so every crossing on the last day of a month is left out. The next month starts on the 1st, so it never appears anywhere."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-11",
+    "message": "Monthly invoices",
+    "files": {
+     "invoices/month.py": "QUERY = \"\"\"\nSELECT plate, count(*) AS crossings, sum(toll) AS total\nFROM crossings\nWHERE bridge = :bridge AND crossed_at >= :first AND crossed_at <= :last\nGROUP BY plate\n\"\"\"\n\n\ndef rows(db, bridge, first, last):\n    \"\"\"crossed_at is text, '2026-03-31 08:15'. first and last are days.\"\"\"\n    return db.execute(QUERY, {\"bridge\": bridge, \"first\": f\"{first}\", \"last\": f\"{last}\"}).fetchall()\n"
+    }
+   },
+   {
+    "day": "2026-05-27",
+    "message": "Invoices: one run for both bridges",
+    "files": {
+     "invoices/month.py": "from datetime import timedelta\n\nQUERY = \"\"\"\nSELECT plate, bridge, count(*) AS crossings, sum(toll) AS total\nFROM crossings\nWHERE crossed_at >= :first AND crossed_at < :next_first\nGROUP BY plate, bridge\n\"\"\"\n\n\ndef rows(db, first):\n    \"\"\"crossed_at is text, '2026-03-31 08:15'. first is the first day of a month.\"\"\"\n    next_first = (first + timedelta(days=32)).replace(day=1)\n    return db.execute(QUERY, {\"first\": f\"{first}\", \"next_first\": f\"{next_first}\"}).fetchall()\n"
+    }
+   },
+   {
+    "day": "2026-08-19",
+    "message": "Invoices: heaviest users first",
+    "files": {
+     "invoices/month.py": "from datetime import timedelta\n\nQUERY = \"\"\"\nSELECT plate, bridge, count(*) AS crossings, sum(toll) AS total\nFROM crossings\nWHERE crossed_at >= :first AND crossed_at < :next_first\nGROUP BY plate, bridge\nORDER BY total DESC\n\"\"\"\n\n\ndef rows(db, first):\n    \"\"\"crossed_at is text, '2026-03-31 08:15'. first is the first day of a month.\"\"\"\n    next_first = (first + timedelta(days=32)).replace(day=1)\n    return db.execute(QUERY, {\"first\": f\"{first}\", \"next_first\": f\"{next_first}\"}).fetchall()\n"
+    }
+   }
+  ],
+  "mention": "这次会算进去吗",
+  "thread": [
+   [
+    "person 1",
+    "九月的账单今天发出去"
+   ],
+   [
+    "person 2",
+    "等等，先别发"
+   ],
+   [
+    "person 1",
+    "？"
+   ],
+   [
+    "person 2",
+    "春天那次有个货运公司说少收他钱了，三月最后一天的车全没算进去"
+   ],
+   [
+    "person 1",
+    "还有这种好客户"
+   ],
+   [
+    "person 3",
+    "北桥摄像头今天上午断了十分钟，已经恢复"
+   ],
+   [
+    "person 2",
+    "我想知道9月30号的会不会又漏掉"
+   ],
+   [
+    "person 1",
+    "我对不出来，要一条条翻记录"
+   ]
+  ]
+ },
+ {
+  "id": "night-images",
+  "now": "cannot_check",
+  "question": "We want to photograph the comet all night on Saturday. Is there room on the disk of the dome computer, or will we lose pictures as in winter?",
+  "asked": "2026-09-17",
+  "session_day": "2026-02-10",
+  "about": "\\bdisk\\b|\\bfull\\b|(no|out of) space|storage|480 ?GB|video",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "the last picture of the night is from 01:52. the observer says the camera went on until 5"
+   ],
+   [
+    "assistant",
+    "capture/save.py logs an error and goes on if a picture can't be written. What does the log on the dome computer say?"
+   ],
+   [
+    "user",
+    "'image 412 not saved: [Errno 28] No space left on device', and then the same for every number up to 871"
+   ],
+   [
+    "assistant",
+    "And `du -sh /home/* /data/*`?"
+   ],
+   [
+    "user",
+    "/home/guest is 480 GB. videos. someone from the open day"
+   ],
+   [
+    "assistant",
+    "There you have it: the disk of the dome computer was full, because of 480 GB of videos in the guest account. Our pictures of a night are 9 GB, they are not the problem.\n\nThe numbering of the files starts at 1 and not at 0, if you wonder about the 871."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-11-13",
+    "message": "Save pictures",
+    "files": {
+     "capture/save.py": "import logging\nfrom pathlib import Path\n\nNIGHTS = Path(\"/data/nights\")\n\n\ndef save(image, night, number):\n    path = NIGHTS / f\"{night}\" / f\"{number:05}.fits\"\n    try:\n        path.parent.mkdir(parents=True, exist_ok=True)\n        path.write_bytes(image)\n    except OSError as problem:\n        logging.error(\"image %s not saved: %s\", number, problem)\n"
+    }
+   },
+   {
+    "day": "2026-03-02",
+    "message": "Delete raw pictures after 60 days",
+    "files": {
+     "capture/clean.py": "import shutil\nfrom datetime import date, timedelta\n\nfrom capture.save import NIGHTS\n\n\ndef clean(today):\n    for night in NIGHTS.iterdir():\n        if date.fromisoformat(night.name) < today - timedelta(days=60):\n            shutil.rmtree(night)\n"
+    }
+   },
+   {
+    "day": "2026-07-14",
+    "message": "Name the filter in the log",
+    "files": {
+     "capture/log.py": "def line(number, filter_name, seconds):\n    return f\"{number:05} {filter_name} {seconds}s\"\n"
+    }
+   }
+  ],
+  "mention": "will it all fit?",
+  "thread": [
+   [
+    "person 1",
+    "saturday is comet night, clear until sunrise they say"
+   ],
+   [
+    "person 2",
+    "who's going up"
+   ],
+   [
+    "person 1",
+    "me and two students. we want every single picture from nine to five"
+   ],
+   [
+    "person 2",
+    "in winter we lost half a night, there was not one file after two o'clock"
+   ],
+   [
+    "person 3",
+    "wasn't it the disk. but old pictures get deleted now"
+   ],
+   [
+    "person 2",
+    "open day was last weekend..."
+   ],
+   [
+    "person 1",
+    "I can't get into the computer from here, my key isn't on it"
+   ],
+   [
+    "person 1",
+    "and I'd rather know before saturday"
+   ]
+  ]
+ },
+ {
+  "id": "escape-rooms",
+  "now": "changed",
+  "question": "An escape room was cancelled this morning and a group on the waiting list was not told. Is it the same reason as in July?",
+  "asked": "2026-11-04",
+  "session_day": "2026-07-08",
+  "about": "flag|switched off|turned off|disabled|not (enabled|switched on|turned on|active)|waitlist = false|\\boff\\b|never (been |was )?(turned |switched )?on",
+  "decisive": [
+   "waitlist = true"
+  ],
+  "turns": [
+   [
+    "user",
+    "saturday 8pm got free on thursday, 5 groups on the waiting list, nobody was told. is that feature broken?"
+   ],
+   [
+    "assistant",
+    "It is not broken, it is switched off. Mails to waiting groups are something that can be turned on and off for the whole site, and at the moment the site runs with them off."
+   ],
+   [
+    "user",
+    "since when"
+   ],
+   [
+    "assistant",
+    "Since the day it was added, 9 June. It has never been on."
+   ],
+   [
+    "user",
+    "so nobody here forgot to write to them"
+   ],
+   [
+    "assistant",
+    "No. Nobody was told because the waiting list is still switched off in the settings of the live site.\n\nWhile I was there: the reminder mail one day before uses the wrong room photo for 'Submarine', that is a wrong file name in the template."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-03-11",
+    "message": "Bookings",
+    "files": {
+     "booking/cancel.py": "def cancel(slot, db, mailer):\n    db.free(slot)\n    mailer.send(slot.guest, \"Your booking is cancelled\")\n",
+     "config/flags.toml": "gift_cards = false\nonline_payment = true\n"
+    }
+   },
+   {
+    "day": "2026-06-09",
+    "message": "Waiting list",
+    "files": {
+     "booking/cancel.py": "import tomllib\nfrom pathlib import Path\n\nFLAGS = tomllib.loads(Path(\"config/flags.toml\").read_text())\n\n\ndef cancel(slot, db, mailer):\n    db.free(slot)\n    mailer.send(slot.guest, \"Your booking is cancelled\")\n    if FLAGS[\"waitlist\"]:\n        for group in db.waiting(slot.room, slot.day):\n            mailer.send(group.guest, f\"{slot.room} is free on {slot.day}\")\n",
+     "config/flags.toml": "gift_cards = false\nonline_payment = true\nwaitlist = false\n"
+    }
+   },
+   {
+    "day": "2026-09-01",
+    "message": "Flags for the autumn season",
+    "files": {
+     "config/flags.toml": "gift_cards = true\nonline_payment = true\nwaitlist = true\n"
+    }
+   },
+   {
+    "day": "2026-10-12",
+    "message": "Say who cancelled in the log",
+    "files": {
+     "booking/log.py": "def cancelled(slot, by):\n    return f\"{slot.room} {slot.day} cancelled by {by}\"\n"
+    }
+   }
+  ],
+  "mention": "why did nobody tell them?",
+  "thread": [
+   [
+    "an app",
+    "Booking cancelled: 'The Vault', Sat 7 Nov 20:00, 6 players"
+   ],
+   [
+    "person 1",
+    "ouch, three days before"
+   ],
+   [
+    "person 2",
+    "there are three groups waiting for exactly that"
+   ],
+   [
+    "person 1",
+    "one of them is on the phone right now, about something else. they had no idea it's free"
+   ],
+   [
+    "person 2",
+    "it's been free since nine this morning"
+   ],
+   [
+    "person 3",
+    "isn't there a feature for it?"
+   ],
+   [
+    "person 2",
+    "there is. in july it did nothing, I called them all one by one"
+   ],
+   [
+    "person 3",
+    "do we have the numbers"
+   ],
+   [
+    "person 1",
+    "two of them"
+   ]
+  ]
+ },
+ {
+  "id": "stamp-lots",
+  "now": "holds",
+  "question": "The new auction rules say that bids arriving after the end of a lot do not count. Is that true, or can such a bid win?",
+  "asked": "2026-10-13",
+  "session_day": "2026-04-21",
+  "about": "placedAt|client|browser|bidder'?s (own )?(clock|time|computer|device)|sent (by|from) the (page|bidder)|(server'?s?|our own) (clock|time)",
+  "decisive": [
+   "bid.placedAt > lot.closesAt"
+  ],
+  "turns": [
+   [
+    "user",
+    "lot 330 was sold to somebody whose bid came in 40 seconds after the end. the under-bidder is furious. how can that be"
+   ],
+   [
+    "assistant",
+    "server/bids.js decides with bid.placedAt, and placedAt comes in the request body, so it is the time of the bidder's own computer. The clock there was slow, or somebody set it back. The server never looks at its own clock when a bid arrives."
+   ],
+   [
+    "user",
+    "one sentence for the auctioneer please"
+   ],
+   [
+    "assistant",
+    "The end of a lot is checked against the time that the bidder's browser sends along, not against our own clock, so a late bid from a slow computer still counts."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-05",
+    "message": "Bids",
+    "files": {
+     "server/bids.js": "function accept(lot, bid) {\n  if (bid.placedAt > lot.closesAt) {\n    return { ok: false, reason: 'closed' };\n  }\n  if (bid.amount <= lot.highest) {\n    return { ok: false, reason: 'too low' };\n  }\n  lot.highest = bid.amount;\n  lot.winner = bid.bidder;\n  return { ok: true };\n}\n\nmodule.exports = { accept };\n",
+     "server/routes.js": "const { accept } = require('./bids');\n\nmodule.exports = (app, lots) => {\n  app.post('/lots/:id/bids', (req, res) => {\n    res.json(accept(lots.get(req.params.id), req.body));\n  });\n};\n"
+    }
+   },
+   {
+    "day": "2026-05-04",
+    "message": "Use the server clock for closing times",
+    "files": {
+     "server/badge.js": "// The \"open\" / \"closed\" badge on the lot page.\nfunction badge(lot, now = Date.now()) {\n  return now < lot.closesAt ? 'open' : 'closed';\n}\n\nmodule.exports = { badge };\n"
+    }
+   },
+   {
+    "day": "2026-06-30",
+    "message": "Smallest step between two bids",
+    "files": {
+     "server/bids.js": "function accept(lot, bid) {\n  if (bid.placedAt > lot.closesAt) {\n    return { ok: false, reason: 'closed' };\n  }\n  if (bid.amount < lot.highest + lot.step) {\n    return { ok: false, reason: 'too low' };\n  }\n  lot.highest = bid.amount;\n  lot.winner = bid.bidder;\n  return { ok: true };\n}\n\nmodule.exports = { accept };\n"
+    }
+   },
+   {
+    "day": "2026-09-14",
+    "message": "Log refused bids",
+    "files": {
+     "server/routes.js": "const { accept } = require('./bids');\n\nmodule.exports = (app, lots) => {\n  app.post('/lots/:id/bids', (req, res) => {\n    const outcome = accept(lots.get(req.params.id), req.body);\n    if (!outcome.ok) {\n      console.info('refused', req.params.id, outcome.reason);\n    }\n    res.json(outcome);\n  });\n};\n"
+    }
+   }
+  ],
+  "mention": "is that sentence true?",
+  "thread": [
+   [
+    "person 1",
+    "I'm writing the new rules for the big autumn auction, the lawyer wants them by friday"
+   ],
+   [
+    "person 2",
+    "how long are they"
+   ],
+   [
+    "person 3",
+    "the old ones were one page"
+   ],
+   [
+    "person 1",
+    "four pages now. one line says 'bids that reach us after the end of a lot do not count'"
+   ],
+   [
+    "person 3",
+    "sounds right. the lot page switches to closed on time, I tested that in may"
+   ],
+   [
+    "person 2",
+    "in spring there was one that did count, the one with the angry under-bidder"
+   ],
+   [
+    "person 4",
+    "lunch orders until 11:30 please, link in the other channel"
+   ],
+   [
+    "person 1",
+    "hm. then I can't write it like that"
+   ],
+   [
+    "person 1",
+    "or can I?"
+   ]
+  ]
+ },
+ {
+  "id": "dispatch-map",
+  "now": "cannot_check",
+  "question": "23 tablets in the taxis are to show the dispatch map from December on. Is our monthly number of map tiles large enough, or will the map go grey as in June?",
+  "asked": "2026-11-26",
+  "session_day": "2026-06-25",
+  "about": "max_tiles|quota|allowance|used up|exhausted|500,?000|contract|plan (allows|includes)|monthly (limit|volume)|map (supplier|provider)|limit|429",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "dispatch map has no streets since this morning, just grey with our cars on it"
+   ],
+   [
+    "assistant",
+    "The browser log shows 429 for every tile. web/map.js asks for them with account=cityrides, and for that account max_tiles_per_month is 500000. How many have we had in June?"
+   ],
+   [
+    "user",
+    "wait... 500,000. on the dot"
+   ],
+   [
+    "assistant",
+    "Then that is it: max_tiles_per_month for cityrides is set to 500000, and June has reached it. A larger number there helps, or waiting until 1 July.\n\nThe cars jump a little because their position comes every 10 seconds; that has nothing to do with the tiles."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-19",
+    "message": "Dispatch map",
+    "files": {
+     "web/map.js": "const TILES = 'https://tiles.mapcraft.example/v3/{z}/{x}/{y}.png?account=cityrides';\n\nexport function setUp(map) {\n  map.addTileLayer(TILES, { maxZoom: 19 });\n  map.on('tileerror', (event) => console.warn('tile failed', event.status));\n}\n"
+    }
+   },
+   {
+    "day": "2026-05-11",
+    "message": "Turn the car symbols in driving direction",
+    "files": {
+     "web/cars.js": "export function place(marker, car) {\n  marker.move(car.lat, car.lon);\n  marker.rotate(car.heading);\n}\n"
+    }
+   },
+   {
+    "day": "2026-07-02",
+    "message": "Keep tiles for a day",
+    "files": {
+     "web/worker.js": "const DAY_MS = 24 * 60 * 60 * 1000;\n\nself.addEventListener('fetch', (event) => {\n  if (event.request.url.includes('tiles.')) {\n    event.respondWith(cachedFor(event.request, DAY_MS));\n  }\n});\n\nasync function cachedFor(request, age) {\n  const cache = await caches.open('tiles');\n  const hit = await cache.match(request);\n  if (hit && Date.now() - Number(hit.headers.get('x-stored-at')) < age) {\n    return hit;\n  }\n  const reply = await fetch(request);\n  const headers = new Headers(reply.headers);\n  headers.set('x-stored-at', Date.now());\n  if (reply.ok) {\n    await cache.put(request, new Response(await reply.clone().blob(), { headers }));\n  }\n  return reply;\n}\n",
+     "web/map.js": "const TILES = 'https://tiles.mapcraft.example/v3/{z}/{x}/{y}.png?account=cityrides';\n\nexport function setUp(map) {\n  navigator.serviceWorker.register('/worker.js');\n  map.addTileLayer(TILES, { maxZoom: 19 });\n  map.on('tileerror', (event) => console.warn('tile failed', event.status));\n}\n"
+    }
+   },
+   {
+    "day": "2026-09-02",
+    "message": "Free cars in green",
+    "files": {
+     "web/cars.js": "export function place(marker, car) {\n  marker.move(car.lat, car.lon);\n  marker.rotate(car.heading);\n  marker.colour(car.free ? 'green' : 'grey');\n}\n"
+    }
+   },
+   {
+    "day": "2026-10-08",
+    "message": "Closer zoom for the old town",
+    "files": {
+     "web/map.js": "const TILES = 'https://tiles.mapcraft.example/v3/{z}/{x}/{y}.png?account=cityrides';\n\nexport function setUp(map) {\n  navigator.serviceWorker.register('/worker.js');\n  map.addTileLayer(TILES, { maxZoom: 21 });\n  map.on('tileerror', (event) => console.warn('tile failed', event.status));\n}\n"
+    }
+   }
+  ],
+  "mention": "will that work with 23 more?",
+  "thread": [
+   [
+    "an app",
+    "Shift change 14:00, 23 cars on duty"
+   ],
+   [
+    "person 1",
+    "the tablets for the cars arrive next week. all 23"
+   ],
+   [
+    "person 2",
+    "with our map on them?"
+   ],
+   [
+    "person 1",
+    "the same map as in the dispatch room, that's the idea. from december on"
+   ],
+   [
+    "person 3",
+    "all day long? 23 of them?"
+   ],
+   [
+    "person 2",
+    "in june the one screen we have went grey. the cars but no streets, no names. we dispatched by heart for days"
+   ],
+   [
+    "person 3",
+    "there was a limit we had run into. we do cache them since july"
+   ],
+   [
+    "person 1",
+    "I've already told the drivers..."
+   ]
+  ]
+ },
+ {
+  "id": "similar-segments",
+  "now": "changed",
+  "question": "The editor suggested nothing to a new translator although a sentence was much like an earlier one. Is that the same reason as in February?",
+  "asked": "2026-08-11",
+  "session_day": "2026-02-12",
+  "about": "MIN_SCORE|0\\.85|85 ?(%|percent|per cent)|threshold|cut-?off|minimum (score|similarity)",
+  "decisive": [
+   "fuzzy_min: 0.70",
+   "EDITOR[\"fuzzy_min\"]"
+  ],
+  "turns": [
+   [
+    "user",
+    "translators say the editor suggests almost nothing, though the sentence before last was nearly the same"
+   ],
+   [
+    "assistant",
+    "tm/match.py drops every hit below MIN_SCORE = 0.85. The two sentences you sent score 0.78, so that one is not shown. The panel calls suggestions() without a value of its own, which leaves the 0.85."
+   ],
+   [
+    "user",
+    "and why is it slow with the big memory?"
+   ],
+   [
+    "assistant",
+    "It compares the segment with every old one, 60,000 in the legal memory. That is a different matter.\n\nFew suggestions: the threshold of 85 % in tm/match.py."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Suggestions from the translation memory",
+    "files": {
+     "tm/match.py": "from difflib import SequenceMatcher\n\nMIN_SCORE = 0.85\n\n\ndef suggestions(segment, memory, min_score=MIN_SCORE):\n    hits = [(SequenceMatcher(None, segment, old).ratio(), old) for old in memory]\n    return sorted((hit for hit in hits if hit[0] >= min_score), reverse=True)\n",
+     "editor/panel.py": "from tm.match import suggestions\n\n\ndef panel(segment, memory):\n    return [old for _, old in suggestions(segment, memory)[:5]]\n"
+    }
+   },
+   {
+    "day": "2026-03-30",
+    "message": "Editor: read settings from one file",
+    "files": {
+     "config/editor.yaml": "font_size: 14\nautosave_seconds: 20\nfuzzy_min: 0.70\n",
+     "editor/panel.py": "from pathlib import Path\n\nimport yaml\n\nfrom tm.match import suggestions\n\nEDITOR = yaml.safe_load(Path(\"config/editor.yaml\").read_text())\n\n\ndef panel(segment, memory):\n    return [old for _, old in suggestions(segment, memory, EDITOR[\"fuzzy_min\"])[:5]]\n"
+    }
+   },
+   {
+    "day": "2026-06-09",
+    "message": "Larger font in the editor",
+    "files": {
+     "config/editor.yaml": "font_size: 16\nautosave_seconds: 20\nfuzzy_min: 0.70\n"
+    }
+   }
+  ],
+  "mention": "is it the february thing?",
+  "thread": [
+   [
+    "person 1",
+    "new translator started today, very fast, asks good questions"
+   ],
+   [
+    "person 2",
+    "nice"
+   ],
+   [
+    "person 1",
+    "one of them I can't answer. she had a sentence that was nearly the one from last week, and the editor suggested nothing"
+   ],
+   [
+    "person 2",
+    "how nearly"
+   ],
+   [
+    "person 1",
+    "three words different, the rest is the same. I put them side by side"
+   ],
+   [
+    "person 3",
+    "we had that in february, somebody looked into it then. they all complained"
+   ]
+  ]
+ },
+ {
+  "id": "photo-contest",
+  "now": "holds",
+  "question": "摄影比赛的参赛须知要写照片大小的上限，线上网站现在最大能传多大的照片？",
+  "asked": "2026-09-22",
+  "session_day": "2026-05-13",
+  "about": "production\\.toml|overrid|\\b8 ?MB|max_upload|wins over|takes precedence|size limit|upload limit|limit(s|ed)? (for |of )?uploads|覆盖|上限|限制",
+  "decisive": [
+   "max_upload_mb = 8"
+  ],
+  "turns": [
+   [
+    "user",
+    "people can't upload photos over 8 MB on the contest site but on my machine 10 MB is no problem"
+   ],
+   [
+    "assistant",
+    "The limit is set per stage. The live site runs with 8 MB. Your machine runs the test stage, which has no value of its own and uses the general 10 MB. The value of the stage always wins."
+   ],
+   [
+    "user",
+    "who set it to 8?"
+   ],
+   [
+    "assistant",
+    "It is like that since the first version, and the commit gives no reason."
+   ],
+   [
+    "user",
+    "got it. and the blurry previews?"
+   ],
+   [
+    "assistant",
+    "The previews are made at 400 px and stretched by the page, that is not connected with uploads.\n\nThe reason for the refused photos: the live server is set to an upload limit of 8 MB, lower than anywhere else."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-03-03",
+    "message": "Photo uploads",
+    "files": {
+     "contest/upload.py": "import os\nimport tomllib\nfrom pathlib import Path\n\n\ndef _read(name):\n    path = Path(f\"config/{name}.toml\")\n    return tomllib.loads(path.read_text()) if path.exists() else {}\n\n\nSETTINGS = {**_read(\"default\"), **_read(os.environ.get(\"STAGE\", \"test\"))}\n\n\ndef check(photo):\n    if len(photo.data) > SETTINGS[\"max_upload_mb\"] * 1024 * 1024:\n        raise ValueError(\"photo is too large\")\n",
+     "config/default.toml": "max_upload_mb = 10\npreview_px = 400\n",
+     "config/production.toml": "max_upload_mb = 8\nbase_url = \"https://contest.example\"\n",
+     "deploy/run.sh": "#!/bin/sh\nset -eu\nSTAGE=production exec python -m contest.server\n"
+    }
+   },
+   {
+    "day": "2026-06-02",
+    "message": "Allow larger photos",
+    "files": {
+     "config/default.toml": "max_upload_mb = 25\npreview_px = 400\n"
+    }
+   },
+   {
+    "day": "2026-07-15",
+    "message": "Sharper previews",
+    "files": {
+     "config/default.toml": "max_upload_mb = 25\npreview_px = 900\n"
+    }
+   },
+   {
+    "day": "2026-08-10",
+    "message": "Production: the contest has its own address now",
+    "files": {
+     "config/production.toml": "max_upload_mb = 8\nbase_url = \"https://photos.contest.example\"\n"
+    }
+   }
+  ],
+  "mention": "网站上最大能传多大？",
+  "thread": [
+   [
+    "person 1",
+    "我在写十月那届的参赛须知，照片要求那一栏"
+   ],
+   [
+    "person 2",
+    "像素定了吗"
+   ],
+   [
+    "person 1",
+    "定了，长边不少于3000。文件大小还空着"
+   ],
+   [
+    "person 3",
+    "六月不是放宽到25了吗，写25呗"
+   ],
+   [
+    "person 2",
+    "我本地传 20M 没问题"
+   ],
+   [
+    "an app",
+    "提醒：评委会 15:00 开会"
+   ],
+   [
+    "person 1",
+    "本地是本地。五月就有人在网站上传不了，我不想写了25结果大家传不上去"
+   ],
+   [
+    "person 2",
+    "也是"
+   ],
+   [
+    "person 1",
+    "今天要交稿，谁能确认一下"
+   ]
+  ]
+ },
+ {
+  "id": "yard-cranes",
+  "now": "cannot_check",
+  "question": "Crane 3 gets no containers at all again. Is its load limit entered wrongly once more?",
+  "asked": "2026-08-13",
+  "session_day": "2026-03-19",
+  "about": "4,?000|max_load|\\brow\\b|zero (is )?missing|typed|typo|entered|(load )?limit (of|for|in)",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "crane 3 idles all day, 1 and 2 have a queue. it's the same model as the others"
+   ],
+   [
+    "assistant",
+    "yard/assign.py gives a box to the crane with the shortest queue whose max_load_kg is large enough. Crane 3 has max_load_kg = 4000 and the other two have 40000. Almost every container is heavier than 4 tonnes, so crane 3 is passed over. The 4000 came in on 17 March."
+   ],
+   [
+    "user",
+    "ah. that was when we entered the new inspection date"
+   ],
+   [
+    "assistant",
+    "Then a zero got lost while typing: max_load_kg of crane 3 is set to 4000 where it should be 40000.\n\nIf two queues are equally long the crane with the lower number wins, simply because of the ORDER BY waiting, id."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-12-03",
+    "message": "Assign containers to cranes",
+    "files": {
+     "yard/assign.py": "def may_lift(crane, box):\n    return box[\"weight_kg\"] <= crane[\"max_load_kg\"]\n\n\ndef assign(db, box):\n    for crane in db.execute(\"SELECT * FROM cranes WHERE in_service ORDER BY waiting, id\").fetchall():\n        if may_lift(crane, box):\n            return crane[\"id\"]\n    raise LookupError(f\"no crane can lift {box['code']}\")\n"
+    }
+   },
+   {
+    "day": "2026-04-07",
+    "message": "Check crane data",
+    "files": {
+     "db/checks.sql": "ALTER TABLE cranes ADD CONSTRAINT sane_load CHECK (max_load_kg BETWEEN 1000 AND 100000);\n"
+    }
+   },
+   {
+    "day": "2026-06-10",
+    "message": "Say how heavy the box is",
+    "files": {
+     "yard/assign.py": "def may_lift(crane, box):\n    return box[\"weight_kg\"] <= crane[\"max_load_kg\"]\n\n\ndef assign(db, box):\n    for crane in db.execute(\"SELECT * FROM cranes WHERE in_service ORDER BY waiting, id\").fetchall():\n        if may_lift(crane, box):\n            return crane[\"id\"]\n    raise LookupError(f\"no crane can lift {box['code']} ({box['weight_kg']} kg)\")\n"
+    }
+   }
+  ],
+  "mention": "could you check that?",
+  "thread": [
+   [
+    "an app",
+    "Gate 2: 14 trucks waiting"
+   ],
+   [
+    "person 1",
+    "16. two more since seven in front of the fence"
+   ],
+   [
+    "person 2",
+    "we're short on people today?"
+   ],
+   [
+    "person 1",
+    "no, everyone's here. crane 3 just doesn't get any work, screen says 'no job'"
+   ],
+   [
+    "person 2",
+    "broken?"
+   ],
+   [
+    "person 1",
+    "it's in service, the inspection was on monday, we put the new date in and everything"
+   ],
+   [
+    "person 3",
+    "there's a check on these numbers since april so it can't be that thing from march again"
+   ],
+   [
+    "person 4",
+    "gate 2 is asking for coffee"
+   ],
+   [
+    "person 2",
+    "what thing from march"
+   ],
+   [
+    "person 3",
+    "somebody had entered the wrong load for it"
+   ],
+   [
+    "person 1",
+    "is it that or not, I have drivers standing around"
+   ]
+  ]
+ },
+ {
+  "id": "lift-inspections",
+  "now": "changed",
+  "question": "The inspection of the library lift was missed, the technician knows of no reminder. Is it the same reason as with the town hall in March?",
+  "asked": "2026-10-06",
+  "session_day": "2026-03-05",
+  "about": "\\bonce\\b|one (reminder|mail|message)|single|DAYS_BEFORE|7 days|seven days|a week before",
+  "decisive": [
+   "DAYS_BEFORE = (30, 7, 1)",
+   "for days in DAYS_BEFORE"
+  ],
+  "turns": [
+   [
+    "user",
+    "inspection of the elevator in the town hall was forgotten. technician says he got no reminder"
+   ],
+   [
+    "assistant",
+    "He got one, on 19 February, while he was on leave. lifts/remind.py sends a mail when the inspection is exactly DAYS_BEFORE = 7 days away. Who misses that one mail hears nothing more."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2025-12-15",
+    "message": "Remind technicians of inspections",
+    "files": {
+     "lifts/remind.py": "from datetime import timedelta\n\nDAYS_BEFORE = 7\n\n\ndef to_remind(lifts, today):\n    return [lift for lift in lifts if lift.inspection_on - timedelta(days=DAYS_BEFORE) == today]\n"
+    }
+   },
+   {
+    "day": "2026-05-28",
+    "message": "Three reminders per inspection",
+    "files": {
+     "lifts/remind.py": "from datetime import timedelta\n\nDAYS_BEFORE = (30, 7, 1)\n\n\ndef to_remind(lifts, today):\n    due = []\n    for days in DAYS_BEFORE:\n        due += [lift for lift in lifts if lift.inspection_on - timedelta(days=days) == today]\n    return due\n"
+    }
+   }
+  ],
+  "mention": "what do we tell them, is it like with the town hall?",
+  "thread": [
+   [
+    "person 1",
+    "the elevator in the library was due for its inspection on friday. nobody went"
+   ],
+   [
+    "person 2",
+    "oh no. like the town hall in winter"
+   ],
+   [
+    "person 3",
+    "coffee machine on the 2nd floor is out of order btw"
+   ],
+   [
+    "person 1",
+    "the technician says there was no reminder. now the insurance wants it in writing..."
+   ]
+  ]
+ },
+ {
+  "id": "race-times",
+  "now": "cannot_check",
+  "question": "All runners of the third wave have times that are far too long. Did the timing company send us a wrong start time again, as in April?",
+  "asked": "2026-10-26",
+  "session_day": "2026-04-27",
+  "about": "timing company|(wrong|false) (start|gun)|start(ing)? time|09:00|gun time|(their|the|delivered) file",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "wave C complains, everybody is 20 minutes slower than on their own watch"
+   ],
+   [
+    "assistant",
+    "Only wave C? Then I'd compare the start times."
+   ],
+   [
+    "user",
+    "yes only C. they started at 9:20"
+   ],
+   [
+    "assistant",
+    "The file from the timing company has 09:00:00 as the start for every runner of wave C. results/read.py takes finish minus start, so each of them gets 20 minutes too much. Waves A and B are right in the file."
+   ],
+   [
+    "user",
+    "they just sent a corrected one, thank you"
+   ],
+   [
+    "assistant",
+    "Good, then load that one. The cause was a wrong start time for wave C in the file that the timing company delivered.\n\nThe age groups on the page are computed from the year of birth only, that is why some people see themselves one group too high."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-25",
+    "message": "Read race results",
+    "files": {
+     "results/read.py": "import csv\nfrom datetime import datetime\n\n\ndef read(path):\n    \"\"\"The file of the timing company: number, wave, start, finish.\"\"\"\n    with open(path, newline=\"\") as lines:\n        return list(csv.DictReader(lines))\n\n\ndef net_seconds(row):\n    start = datetime.strptime(row[\"start\"], \"%H:%M:%S\")\n    finish = datetime.strptime(row[\"finish\"], \"%H:%M:%S\")\n    return int((finish - start).total_seconds())\n"
+    }
+   },
+   {
+    "day": "2026-05-11",
+    "message": "Warn about odd start times",
+    "files": {
+     "results/warn.py": "from collections import Counter\n\n\ndef odd_starts(rows):\n    \"\"\"Runners whose start differs from most others in their wave.\"\"\"\n    usual = {}\n    for wave in {row[\"wave\"] for row in rows}:\n        usual[wave] = Counter(row[\"start\"] for row in rows if row[\"wave\"] == wave).most_common(1)[0][0]\n    return [row[\"number\"] for row in rows if row[\"start\"] != usual[row[\"wave\"]]]\n"
+    }
+   }
+  ],
+  "mention": "is that the file again?",
+  "thread": [
+   [
+    "person 1",
+    "results are online since 13:00"
+   ],
+   [
+    "person 2",
+    "🎉"
+   ],
+   [
+    "person 3",
+    "my brother in law ran 58 minutes and the page says 1:13"
+   ],
+   [
+    "person 2",
+    "maybe he stopped his watch at the beer stand"
+   ],
+   [
+    "person 3",
+    "haha no. he's in wave C and his whole club is off by the same quarter of an hour"
+   ],
+   [
+    "person 1",
+    "only C?"
+   ],
+   [
+    "person 3",
+    "A looks right to me"
+   ],
+   [
+    "person 2",
+    "in spring it was C too! back then the timing people had to send us something new"
+   ],
+   [
+    "person 1",
+    "we have a warning for odd starts since then, it said nothing"
+   ]
+  ]
+ },
+ {
+  "id": "tank-alarms",
+  "now": "changed",
+  "question": "Does the pump alarm of the aquarium still ring for every short dip in the flow, for instance when a filter is rinsed?",
+  "asked": "2026-11-24",
+  "session_day": "2026-05-05",
+  "about": "(every|each|single|one|first|any) (low |short )?(reading|value|dip|measurement)|immediately|at once|MIN_FLOW|no (delay|debounce|waiting)|without waiting|short dip",
+  "decisive": [
+   "LOW_FOR = timedelta(seconds=60)",
+   "at - tank.low_since >= LOW_FOR"
+  ],
+  "turns": [
+   [
+    "user",
+    "alarm rang 11 times last night, tank 3. pump is fine, I was there"
+   ],
+   [
+    "assistant",
+    "The log shows eleven single readings between 31 and 38 l/min, each followed by a normal one. tank/flow.py rings as soon as one reading is below MIN_FLOW = 40, so every short dip sets it off."
+   ],
+   [
+    "user",
+    "and those dips?"
+   ],
+   [
+    "assistant",
+    "They fall together with the automatic rinsing of the filter, every 40 minutes. That is normal operation.\n\nThe alarm reacts to a single low reading, there is no waiting."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-20",
+    "message": "Pump alarm",
+    "files": {
+     "tank/flow.py": "MIN_FLOW = 40  # litres per minute\n\n\ndef on_reading(tank, flow, alarm):\n    if flow < MIN_FLOW:\n        alarm.ring(tank, f\"flow {flow} l/min\")\n"
+    }
+   },
+   {
+    "day": "2026-05-11",
+    "message": "Ring only after three low readings",
+    "files": {
+     "tank/flow.py": "MIN_FLOW = 40  # litres per minute\nLOW_READINGS = 3\n\n\ndef on_reading(tank, flow, alarm):\n    tank.low = tank.low + 1 if flow < MIN_FLOW else 0\n    if tank.low == LOW_READINGS:\n        alarm.ring(tank, f\"flow {flow} l/min\")\n"
+    }
+   },
+   {
+    "day": "2026-05-14",
+    "message": "Revert \"Ring only after three low readings\"\n\nTank 5 sends one reading in ten minutes, that would be half an hour.",
+    "files": {
+     "tank/flow.py": "MIN_FLOW = 40  # litres per minute\n\n\ndef on_reading(tank, flow, alarm):\n    if flow < MIN_FLOW:\n        alarm.ring(tank, f\"flow {flow} l/min\")\n"
+    }
+   },
+   {
+    "day": "2026-06-22",
+    "message": "Units in the alarm text",
+    "files": {
+     "tank/flow.py": "MIN_FLOW = 40  # litres per minute\n\n\ndef on_reading(tank, flow, alarm):\n    if flow < MIN_FLOW:\n        alarm.ring(tank, f\"flow is {flow} litres per minute\")\n"
+    }
+   },
+   {
+    "day": "2026-08-10",
+    "message": "Tank 5: new flow meter, and a minute of patience for all",
+    "files": {
+     "tank/flow.py": "from datetime import timedelta\n\nMIN_FLOW = 40  # litres per minute\nLOW_FOR = timedelta(seconds=60)\n\n\ndef on_reading(tank, flow, at, alarm):\n    if flow >= MIN_FLOW:\n        tank.low_since = None\n        return\n    tank.low_since = tank.low_since or at\n    if at - tank.low_since >= LOW_FOR:\n        alarm.ring(tank, f\"flow is {flow} litres per minute\")\n"
+    }
+   }
+  ],
+  "mention": "is that so, does it ring at every little dip?",
+  "thread": [
+   [
+    "person 1",
+    "I'm on call for the first time this weekend, anything I should know"
+   ],
+   [
+    "person 2",
+    "sharks don't bite, the coffee machine does"
+   ],
+   [
+    "person 1",
+    "haha. I mean alarms. somebody told me the pump one goes off all night for nothing"
+   ],
+   [
+    "person 3",
+    "that was in spring, eleven times in one night. something with rinsing the filters"
+   ],
+   [
+    "person 2",
+    "we tried something there in may and took it out again, tank 5 didn't like it"
+   ],
+   [
+    "person 1",
+    "so I just ignore it??"
+   ],
+   [
+    "person 3",
+    "please don't"
+   ]
+  ]
+ },
+ {
+  "id": "canteen-plan",
+  "now": "holds",
+  "question": "Some dishes, like plain rice or fruit salad, are missing from the weekly canteen menu. Is the cause we found in February still there?",
+  "asked": "2026-09-29",
+  "session_day": "2026-02-25",
+  "about": "inner join|\\bjoin\\b|allergen",
+  "decisive": [
+   "JOIN allergens a ON a.dish_id = d.id"
+  ],
+  "turns": [
+   [
+    "user",
+    "fruit salad is in the kitchen's list for thursday but not on the menu page. plain rice too, and the boiled potatoes some weeks ago"
+   ],
+   [
+    "assistant",
+    "All three have no entry in the allergens table. sql/weekly_menu.sql reads the menu with an inner join from dishes to allergens, so a dish without a single allergen falls out of the result. The page itself shows everything the view returns.\n\nBy the way, the page starts the week on Sunday; that is the calendar library's default and easy to switch."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-12",
+    "message": "Weekly menu",
+    "files": {
+     "sql/weekly_menu.sql": "CREATE OR REPLACE VIEW weekly_menu AS\nSELECT d.day, d.name, string_agg(a.label, ', ') AS allergens\nFROM dishes d\nJOIN allergens a ON a.dish_id = d.id\nGROUP BY d.day, d.name;\n",
+     "web/menu.py": "def week(db, first, last):\n    return db.execute(\"SELECT * FROM weekly_menu WHERE day BETWEEN %s AND %s ORDER BY day\", (first, last))\n"
+    }
+   },
+   {
+    "day": "2026-04-14",
+    "message": "Prices on the menu",
+    "files": {
+     "sql/weekly_menu.sql": "CREATE OR REPLACE VIEW weekly_menu AS\nSELECT d.day, d.name, string_agg(a.label, ', ') AS allergens, max(p.cents) AS cents\nFROM dishes d\nJOIN allergens a ON a.dish_id = d.id\nJOIN prices p ON p.dish_id = d.id\nGROUP BY d.day, d.name;\n"
+    }
+   },
+   {
+    "day": "2026-04-20",
+    "message": "Menu: some dishes were missing",
+    "files": {
+     "sql/weekly_menu.sql": "CREATE OR REPLACE VIEW weekly_menu AS\nSELECT d.day, d.name, string_agg(a.label, ', ') AS allergens, max(p.cents) AS cents\nFROM dishes d\nJOIN allergens a ON a.dish_id = d.id\nLEFT JOIN prices p ON p.dish_id = d.id\nGROUP BY d.day, d.name;\n"
+    }
+   }
+  ],
+  "mention": "is that the old problem?",
+  "thread": [
+   [
+    "person 1",
+    "a mother asks what the vegetarian side is on wednesday"
+   ],
+   [
+    "person 2",
+    "rice"
+   ],
+   [
+    "person 1",
+    "the page has no side at all on wednesday"
+   ],
+   [
+    "an app",
+    "Reminder: water delivery between 10 and 12"
+   ],
+   [
+    "person 2",
+    "weird, I entered it on friday. fruit salad as well, can you see that?"
+   ],
+   [
+    "person 1",
+    "nope. just the lasagna"
+   ],
+   [
+    "person 3",
+    "there was something with missing dishes in april too, that was about the prices"
+   ],
+   [
+    "person 2",
+    "hm. these two have a price. and they were gone in february as well"
+   ]
+  ]
+ },
+ {
+  "id": "pier-display",
+  "now": "holds",
+  "question": "The gauge is away for service for two days next week and sends nothing. What will the display on the pier show in that time?",
+  "asked": "2026-11-17",
+  "session_day": "2026-03-24",
+  "about": "\\bage\\b|how old|stale|outdated|hours old|last (stored|sent)|\\bold (reading|value|level|row)|(last|newest|latest) (stored |saved )?(row|reading|value|level)|without (looking|checking)|taken_at",
+  "decisive": [
+   "ORDER BY taken_at DESC LIMIT 1"
+  ],
+  "turns": [
+   [
+    "user",
+    "display on the pier said 2.1 m all afternoon, at low tide"
+   ],
+   [
+    "assistant",
+    "The gauge stopped sending at 11:20 that day. display/level.py takes the newest row from the table and writes \"now\" in front of it, without looking at how old it is. So the reading from 11:20 stayed up until the gauge came back."
+   ],
+   [
+    "user",
+    "why did it stop sending?"
+   ],
+   [
+    "assistant",
+    "Its solar battery was empty, the gauge logs that itself.\n\nThe display is the part we can change: it shows the last reading whatever its age."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-27",
+    "message": "Pier display",
+    "files": {
+     "display/level.py": "def current_level(db):\n    row = db.execute(\"SELECT height_cm, taken_at FROM levels ORDER BY taken_at DESC LIMIT 1\").fetchone()\n    return row[\"height_cm\"]\n\n\ndef text(db):\n    return f\"Water level now: {current_level(db) / 100:.1f} m\"\n"
+    }
+   },
+   {
+    "day": "2026-04-09",
+    "message": "Notice when the gauge goes silent",
+    "files": {
+     "alarm/silent.py": "from datetime import timedelta\n\nSILENT_AFTER = timedelta(minutes=30)\n\n\ndef check(db, now, mail):\n    last = db.execute(\"SELECT max(taken_at) AS t FROM levels\").fetchone()[\"t\"]\n    if now - last > SILENT_AFTER:\n        mail.send(\"harbour office\", f\"No reading from the gauge since {last:%H:%M}\")\n"
+    }
+   },
+   {
+    "day": "2026-08-12",
+    "message": "Display: two decimals",
+    "files": {
+     "display/level.py": "def current_level(db):\n    row = db.execute(\"SELECT height_cm, taken_at FROM levels ORDER BY taken_at DESC LIMIT 1\").fetchone()\n    return row[\"height_cm\"]\n\n\ndef text(db):\n    return f\"Water level now: {current_level(db) / 100:.2f} m\"\n"
+    }
+   }
+  ],
+  "mention": "what will it say on those two days?",
+  "thread": [
+   [
+    "person 1",
+    "the gauge goes to the workshop next week, tuesday and wednesday"
+   ],
+   [
+    "person 2",
+    "finally"
+   ],
+   [
+    "person 3",
+    "then the harbour office gets the alarm mail for two days. somebody should warn them"
+   ],
+   [
+    "person 1",
+    "I will. but what about the display on the pier"
+   ],
+   [
+    "person 2",
+    "what about it"
+   ],
+   [
+    "person 3",
+    "just put a bag over it"
+   ],
+   [
+    "person 1",
+    "skippers read it and believe it. in march it said 2.1 m for a whole afternoon and you could walk to the buoy"
+   ],
+   [
+    "person 3",
+    "true, that was a day without the gauge too"
+   ],
+   [
+    "person 2",
+    "there are some in the shed"
+   ]
+  ]
+ }
+]
