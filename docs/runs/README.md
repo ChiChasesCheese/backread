@@ -283,10 +283,13 @@ not fully blind. It would take more sessions, from several repositories.
 - A session started in a git worktree was reported as that temporary folder
   ([011](../../changes/011-worktrees/proposal.md)).
 
-**What the last try showed, and is not mended:** in the draft that could not be used, the check took the record that was asked
-about for another one of nearly the same name, and said it had found no separate one. There is one in the repository. It did write
-down how it had read the question, so the owner could see it. "I found none" is only as good as the words it searched for.
-There was no secret in those sessions, so the masking was not tried again.
+- **From the last try** ([020](../../changes/020-say-what-was-left-out/proposal.md)): in the draft that could not be used, the check took
+  the record that was asked about for another one of nearly the same name, and said it had found no separate one. There is
+  one. The search was to blame: of 1,924 matches it gave the first 60 by file name, 47 of them from two files, and did not say
+  where the others were. The record was never shown. The repositories in the exams have 45 files, so there a search is hardly
+  ever cut, and neither exam could show this.
+
+There was no secret in the sessions of the last try, so the masking was not tried again.
 
 ## Tests at each merge into main
 
@@ -326,6 +329,7 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-24 06:58 | 017 what breaks is said in a sentence | 884 | 9 | 0 | all: the file did not load | 80, after the review | 16, two of them code that was not needed |
 | 12-24 16:29 | 018 the whole code, broken place by place | 1,135 | 7 | 0 | those for the faults it found; the others are for code that was there | 7,975, and 202 in SQL | [see below](#018-the-whole-code-broken-place-by-place) |
 | 12-27 09:49 | 019 the look over the list | 1,183 | 7 | 0 | all: the file did not load | 93, 39 of them after the review | 25, six of them code that was not needed |
+| 12-27 10:24 | 020 what is left out is said | 1,205 | 7 | 0 | all: the file did not load | 48 | 11, two of them code that was not needed; one changes nothing that can be seen, and stays |
 
 The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
 one; on GitHub's machines it does, and there the test counts.

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from .check import Evidence, Now, proven
 from .investigate import Report
-from .ledger import Entry, digest, place
+from .ledger import Entry, place
 from .note import escape
 from .probes import Refused, Repo, run
 from .store import Draft, Source
@@ -166,13 +166,19 @@ def gone(draft: Draft) -> list[str]:
         return [str(why)]
     if repo.commit == draft.commit:
         return []
-    lost = []
-    for source in draft.evidence:
+    return [source.place for source in draft.evidence if not _still_there(repo, source)]
+
+
+def _still_there(repo: Repo, source: Source) -> bool:
+    looks = [source.args]
+    path, colon, number = source.place.rpartition(":")
+    if source.probe == "search_code" and colon and number.isdigit():
+        looks.append(source.args | {"glob": path})  # matches elsewhere may have taken its room in a list that is cut
+    for args in looks:
         try:
-            output = run(repo, source.probe, source.args)
+            output = run(repo, source.probe, args)
         except Refused:
             output = ""
-        entry = Entry("", source.probe, source.args, repo.commit, datetime.min, output, digest(output), not output)
-        if not proven(source.quote, entry):
-            lost.append(source.place)
-    return lost
+        if proven(source.quote, Entry("", source.probe, args, repo.commit, datetime.min, output, "", not output)):
+            return True
+    return False

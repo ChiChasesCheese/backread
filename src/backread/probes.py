@@ -15,12 +15,16 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path, PurePosixPath
 
+from .places import Place, places
 from .redact import MASK, redact
 
 MAX_LINES = 400
 MAX_MATCHES = 60
+MAX_FOLDERS = 40
+MAX_COMMITS = 50
 MAX_CHARS = 24_000
 _HASH = re.compile(r"[0-9a-f]{7,40}")
 _KEY_BODY = re.compile(r"^([+\- ]?)(?=.*[G-Zg-z+/])[A-Za-z0-9+/]{64}$", re.M)  # a key shown without its first line
@@ -97,11 +101,13 @@ def _blob(repo: Repo, path: str) -> list[str] | None:
     return None if "\0" in text else redact(text).split("\n")
 
 
-def _cut(text: str) -> str:
-    return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + "\n… cut here; ask for a smaller part"
+def _cut(text: str, after: str = "") -> str:
+    """Not longer than fits. What comes after says what is missing, so it is never what gets cut."""
+    room = max(MAX_CHARS - len(after), 0)
+    return (text if len(text) <= room else text[:room] + "\n… cut here; ask for a smaller part") + after
 
 
-def read_file(repo: Repo, path: str, first: int = 1, last: int = MAX_LINES) -> str:
+def read_file(repo: Repo, path: str, first: int = 1, last: int | None = None) -> str:
     path = _inside(path)
     if path == ".":
         kind = "tree"
@@ -113,8 +119,13 @@ def read_file(repo: Repo, path: str, first: int = 1, last: int = MAX_LINES) -> s
         if mode == "120000":
             raise Refused("that is a link, not a file; links are not followed")
     if kind == "tree":
-        names = repo.git("ls-tree", "-z", repo.commit if path == "." else f"{repo.commit}:{path}").split("\0")
-        return _cut("a folder:\n" + "\n".join(f"{n.split(chr(9))[1]}{'/' * (' tree ' in n)}" for n in names if n))
+        listed = repo.git("ls-tree", "-z", repo.commit if path == "." else f"{repo.commit}:{path}").split("\0")
+        names = [f"{n.split(chr(9))[1]}{'/' * (' tree ' in n)}" for n in listed if n]
+        first, last = _part(len(names), first, last)
+        if first > max(last, 1):
+            raise Refused(f"the folder has {len(names)} names")
+        more = f"\n… names {last + 1} to {len(names)} not shown" if last < len(names) else ""
+        return _cut("a folder:\n" + "\n".join(names[first - 1 : last]), more)
     if kind != "blob":
         raise Refused("that is another repository inside this one")
     lines = _blob(repo, path)
@@ -122,12 +133,17 @@ def read_file(repo: Repo, path: str, first: int = 1, last: int = MAX_LINES) -> s
         raise Refused("not a text file")
     if lines[-1] == "":
         lines.pop()
-    first = max(first, 1)
-    last = min(last, first + MAX_LINES - 1, len(lines))
+    first, last = _part(len(lines), first, last)
     if first > last:
         raise Refused(f"the file has {len(lines)} lines")
     shown = "\n".join(f"{n}| {lines[n - 1]}" for n in range(first, last + 1))
     return _cut(shown + (f"\n… lines {last + 1} to {len(lines)} not shown" if last < len(lines) else ""))
+
+
+def _part(many: int, first: int, last: int | None) -> tuple[int, int]:
+    first = max(first, 1)
+    most = min(first + MAX_LINES - 1, many)
+    return first, most if last is None else min(last, most)
 
 
 def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
@@ -137,31 +153,65 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
         raise Refused("give a plain file pattern, like *.py or src/")
     args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", "-e", pattern, repo.commit]
     found = repo.git(*args, "--", *([glob] if glob else []), fine=(0, 1))
-    hits = [row.split("\0", 2)[:2] for row in found.split("\n") if row.count("\0") >= 2]
+    hits: dict[str, list[int]] = {}
+    for row in found.split("\n"):
+        if row.count("\0") >= 2:
+            name, number, _ = row.split("\0", 2)
+            hits.setdefault(name.split(":", 1)[1], []).append(int(number))
     if not hits:
         return "no matches"  # the pattern is not repeated here: an answer must not contain the model's own words
-    files: dict[str, list[str]] = {}
+    many = sum(map(len, hits.values()))
+    where = places(hits, MAX_FOLDERS)
+    shown = _share(where, hits)
     rows = []
-    for name, number in hits[:MAX_MATCHES]:
-        path = name.split(":", 1)[1]
-        if path not in files:
-            files[path] = _blob(repo, path) or []
-        text = files[path][int(number) - 1].strip() if int(number) <= len(files[path]) else MASK
-        rows.append(f"{path}:{number}| {text[:300]}")
-    more = f"\n… {len(hits) - MAX_MATCHES} more matches not shown" if len(hits) > MAX_MATCHES else ""
-    return _cut("\n".join(rows) + more)
+    for path in hits:  # in the order in which git found them
+        lines = (_blob(repo, path) or []) if shown[path] else []
+        for number in hits[path][: shown[path]]:
+            text = lines[number - 1].strip() if number <= len(lines) else MASK
+            rows.append(f"{path}:{number}| {text[:300]}")
+    return _cut("\n".join(rows), _left_out(where, hits, shown) if many > MAX_MATCHES else "")
+
+
+def _share(where: list[Place], hits: dict[str, list[int]]) -> dict[str, int]:
+    """How many matches of each file are given: first every place has its turn, then every file, then every match.
+
+    Without that, one long file whose name begins with an A takes all the room.
+    """
+    turns = [path for nth in zip_longest(*(place.files for place in where)) for path in nth if path]
+    shown = dict.fromkeys(hits, 0)
+    room = MAX_MATCHES
+    while waiting := [path for path in turns if shown[path] < len(hits[path])][:room]:
+        for path in waiting:
+            shown[path] += 1
+        room -= len(waiting)
+    return shown
+
+
+def _left_out(where: list[Place], hits: dict[str, list[int]], shown: dict[str, int]) -> str:
+    many = sum(map(len, hits.values()))
+    more = f"\n… {many - MAX_MATCHES} more matches not shown"
+    if all(shown.values()):
+        return f"{more}, all in the files above"
+    told = [
+        f"{p.name}: {sum(len(hits[path]) for path in p.files)} in {len(p.files)} file{'s' * (len(p.files) > 1)}"
+        for p in where
+    ]
+    return "\n".join([f"{more}. All {many} are in:", *told, "Give a folder as glob to see more of what is in it."])
 
 
 def file_history(repo: Repo, path: str, limit: int = 20) -> str:
     path = _inside(path)
-    limit = min(max(limit, 1), 50)
+    limit = min(max(limit, 1), MAX_COMMITS)
     out = repo.git(
-        "log", "--follow", f"-n{limit}", "--format=%H%x09%cs%x09%s", "--no-color", repo.commit, "--", path
+        "log", "--follow", f"-n{limit + 1}", "--format=%H%x09%cs%x09%s", "--no-color", repo.commit, "--", path
     )  # fmt: skip
     if not out:
         raise Refused("no commit in the current history touched that path")
-    rows = (row.split("\t", 2) for row in out.splitlines())
-    return _cut(redact("\n".join(f"{full[:12]} {day} {subject}" for full, day, subject in rows)))
+    rows = [row.split("\t", 2) for row in out.splitlines()]
+    more = "\n… older commits not shown" if len(rows) > limit else ""
+    if more and limit < MAX_COMMITS:
+        more += f"; limit can be up to {MAX_COMMITS}"
+    return _cut(redact("\n".join(f"{full[:12]} {day} {subject}" for full, day, subject in rows[:limit])), more)
 
 
 def show_commit(repo: Repo, commit: str, path: str = "") -> str:
