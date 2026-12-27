@@ -18,17 +18,22 @@ from dataclasses import dataclass, field
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
 
+from .names import MAX_SEARCHES, named, searches
 from .places import Place, places
 from .redact import MASK, redact
 
 MAX_LINES = 400
 MAX_MATCHES = 60
 MAX_FOLDERS = 40
+MAX_NAMES = 20
+MAX_NAME = 400  # a path longer than that is cut, or 20 of them could push the matches out
 MAX_COMMITS = 50
 MAX_CHARS = 24_000
 MAX_READ = 6_000_000  # characters of files, for one search; masking them takes a second for every two million
 _HIT = re.compile(r"([^\0]*)\0(\d+)\0[^\n]*\n?")  # name, line number, line; a name may have line breaks
+_NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what git calls a tree without files
 _HASH = re.compile(r"[0-9a-f]{7,40}")
+_CAPITAL = re.compile(r"(?<!\\)(?:\\\\)*[A-Z]")  # but not the one in \W
 _KEY_BODY = re.compile(r"^([+\- ]?)(?=.*[G-Zg-z+/])[A-Za-z0-9+/]{64}$", re.M)  # a key shown without its first line
 # A repository's own git settings can name programs to run. None of them may.
 _SAFE = [
@@ -153,19 +158,23 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
         raise Refused("give one line to search for")
     if glob.startswith(":"):
         raise Refused("give a plain file pattern, like *.py or src/")
-    args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", "-e", pattern, repo.commit]
+    any_case = [] if _CAPITAL.search(pattern) else ["-i"]
+    args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", *any_case, "-e", pattern, repo.commit]
     found = repo.git(*args, "--", *([glob] if glob else []), fine=(0, 1))
     hits: dict[str, list[int]] = {}
     for name, number in _HIT.findall(found):
         hits.setdefault(name.split(":", 1)[1], []).append(int(number))
-    if not hits:
-        return "no matches"  # the pattern is not repeated here: an answer must not contain the model's own words
+    names = _named(repo, pattern, glob)
+    if not hits:  # the pattern is not repeated here: an answer must not contain the model's own words
+        return f"no matches in the text{names}" if names else "no matches"
     rows = _Rows(repo)
     if sum(map(len, hits.values())) <= MAX_MATCHES:
-        return _cut("\n".join(rows.row(path, number) for path in hits for number in hits[path]))
+        return _cut("\n".join(rows.row(path, number) for path in hits for number in hits[path]), names)
     where = places(hits, MAX_FOLDERS)
     given: dict[tuple[str, int], str] = {}
-    room = MAX_CHARS + 1 - len(_left_out(where, hits, {}))  # each row brings a line break, but for the first
+    room = (
+        MAX_CHARS + 1 - len(_left_out(where, hits, {})) - len(names)
+    )  # each row brings a line break, but for the first
     for path, number in _turns(where, hits):
         if len(given) == MAX_MATCHES:
             break
@@ -177,7 +186,30 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
             break
         given[path, number] = row
     in_order = [given[path, number] for path in hits for number in hits[path] if (path, number) in given]
-    return _cut("\n".join(in_order) + _left_out(where, hits, given))
+    return _cut("\n".join(in_order) + _left_out(where, hits, given), names)
+
+
+def _named(repo: Repo, pattern: str, glob: str) -> str:
+    """The files whose names have these words. Nothing in a file has to say what the file is called."""
+    where = ["--", glob] if glob else []  # compared with nothing at all, so that git itself reads the glob
+    out = repo.git("diff-tree", "-r", "-z", "--name-only", "--no-renames", _NOTHING, repo.commit, *where)
+    found = named(out.split("\0")[:-1], pattern)
+    if not len(found):
+        return ""
+    if len(found) <= MAX_NAMES:
+        told = [*found.just, *found.others]
+    else:
+        told = found.just[: MAX_NAMES // 2]
+        more = " more" if told else ""
+        rest = places([*found.just[len(told) :], *found.others], MAX_NAMES - len(told))
+        told += [
+            f"{place.name}: {len(place.files)}{more}" if len(place.files) > 1 else place.files[0] for place in rest
+        ]
+        told.append("To see their names, search for more words, or give one of these as glob.")
+    told = [line if len(line) <= MAX_NAME else line[:MAX_NAME] + " … cut here" for line in map(_one_line, told)]
+    if (many := len(searches(pattern))) > MAX_SEARCHES:
+        told.append(f"Only the first {MAX_SEARCHES} of the {many} alternatives were compared with names.")
+    return "\n".join(["", found.head, *map(redact, told)])
 
 
 @dataclass(slots=True)
@@ -224,6 +256,15 @@ def _left_out(where: list[Place], hits: dict[str, list[int]], given: Collection[
         inside, files = sum(len(hits[path]) for path in place.files), len(place.files)
         told.append(f"{_one_line(place.name)}: {inside} in {files} file{'s' * (files > 1)}")
     return "\n".join([*told, "To see more, search for more words, or give one of these as glob."])
+
+
+def still_named(repo: Repo, path: str) -> bool:
+    """Whether there is a file of exactly this name."""
+    try:
+        listed = repo.git("ls-tree", "-z", repo.commit, "--", _inside(path))
+    except Refused:
+        return False
+    return " blob " in listed.partition("\t")[0]
 
 
 def still_says(repo: Repo, path: str, quote: str) -> bool:

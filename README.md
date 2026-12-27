@@ -70,18 +70,18 @@ Everything here is measured on invented questions, written by separate AI sessio
 
 Every scored run is on record, [the ones that missed their goal too](docs/runs/README.md), with the command, the goal set before it, if there was one, and everything it printed. The commit ids from before 2026-12-26 are from the private repository, so they cannot be opened.
 
-There were two exams, each with new questions. The first was on the code that became version 0.1.0, the second on this version. Ranges are 95%.
+There were two exams, each with new questions. The first was on the code that became version 0.1.0, the second on version 0.2.0. Since then the look-ups in the code tell more ([020](changes/020-say-what-was-left-out/proposal.md), [021](changes/021-not-found-is-not-gone/proposal.md)), and no exam has been taken with that. Ranges are 95%.
 
 **Finding the session.** 120 questions about 48 sessions, in each exam. Reports: [first, rules](docs/reports/pick-heldout-rules.md), [first, model judge](docs/reports/pick-heldout-claude.md), [second](docs/reports/pick-heldout-2.md).
 
-| Deciding | Rules, first exam | Version 0.1.0, first exam | This version, second exam |
+| Deciding | Rules, first exam | Version 0.1.0, first exam | Version 0.2.0, second exam |
 |---|---|---|---|
 | Picked without asking, and right | 12 of 12 | 63 of 63 | 80 of 81 (93–100%) |
 | Questions settled that way | 12 of 120 | 63 of 120 | 81 of 120 |
 | No answer exists, and it says so | 2 of 30 | 25 of 30 | 30 of 30 (89–100%) |
 | An answer exists, but it says there is none | 0 of 90 | **6 of 90** | 0 of 90 (0–4%) |
 
-The two exams had different questions, so the last two columns are not a before and after. On the same tuning questions both versions were run: of 36 hard ones, 0.1.0 found 12 and this version all 36, but those were written for what 0.1.0 gets wrong.
+The two exams had different questions, so the last two columns are not a before and after. On the same tuning questions both versions were run: of 36 hard ones, 0.1.0 found 12 and 0.2.0 all 36, but those were written for what 0.1.0 gets wrong.
 
 What made the difference: the search goes by words, and those often differ. So before the model says "none", it now looks over a list of your other sessions, one line each. The search by itself, which has not changed:
 

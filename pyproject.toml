@@ -1,6 +1,6 @@
 [project]
 name = "backread"
-version = "0.2.0"
+version = "0.3.0.dev0"
 description = "Finds the past coding-agent session that already answered a question, checks the answer against the code as it is now, and drafts a reply for you to approve."
 readme = "README.md"
 license = "MIT"

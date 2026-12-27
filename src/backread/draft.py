@@ -13,8 +13,9 @@ from datetime import datetime
 from .check import Evidence, Now, bare, proven
 from .investigate import Report
 from .ledger import Entry, place
+from .names import is_head
 from .note import escape
-from .probes import Refused, Repo, run, still_says
+from .probes import Refused, Repo, run, still_named, still_says
 from .store import Draft, Source
 
 Ask = Callable[[str, str, dict], dict]
@@ -169,7 +170,17 @@ def gone(draft: Draft) -> list[str]:
     return [source.place for source in draft.evidence if not _still_there(repo, source)]
 
 
+def _names(source: Source) -> list[str]:
+    """The files that were quoted by their names only."""
+    said = [line.strip() for line in source.quote.split("\n") if line.strip() and not is_head(line.strip())]
+    if source.probe != "search_code" or not said or re.search(r":\d+$", source.place) or said[0] not in source.place:
+        return []
+    return [] if source.place.startswith("a search for ") else [source.place, *said[1:]]
+
+
 def _still_there(repo: Repo, source: Source) -> bool:
+    if names := _names(source):  # not by what a search says: a copy of it in another folder has the same words
+        return all(still_named(repo, name) for name in names)
     try:
         output = run(repo, source.probe, source.args)
     except Refused:

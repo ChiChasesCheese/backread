@@ -31,7 +31,8 @@ TOOLS = [
     {
         "name": "search_code",
         "description": "Search the contents of all files, line by line, for an extended regular expression. "
-        "It does not search file names; read_file on a folder lists those.",
+        "Without a capital in it, upper and lower case are the same. "
+        "Files with the words in their name or folder are listed below that.",
         "inputSchema": {
             "type": "object",
             "required": ["pattern"],

@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from .files import database
+from .names import is_head
 
+_COUNTED = re.compile(r": \d+( more)?$")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entries (
   run TEXT NOT NULL, n INTEGER NOT NULL, probe TEXT NOT NULL, args TEXT NOT NULL, commit_id TEXT NOT NULL,
@@ -39,11 +42,18 @@ class Entry:
 
 def place(entry: Entry, quote: str) -> str:
     """Where a person can look: a file and line, or a commit."""
-    first = quote.strip().split("\n")[0].strip()
+    said = [line.strip() for line in quote.strip().split("\n")]
+    first = next((line for line in said if not is_head(line)), said[0])
     if entry.probe == "show_commit":
         lines = entry.output.split("\n")
         return f"commit {lines[1][:10]} ({lines[2]})"
-    for line in entry.output.split("\n"):
+    lines = entry.output.split("\n")
+    if entry.probe == "search_code":
+        begin = next((n for n, line in enumerate(lines, 1) if is_head(line)), len(lines))
+        if name := _name(first, lines[:begin], lines[begin:]):
+            return name
+        lines = lines[:begin]
+    for line in lines:
         if first in line:
             if entry.probe == "file_history":
                 return f"commit {line[:10]} ({line[13:23]})"
@@ -53,6 +63,14 @@ def place(entry: Entry, quote: str) -> str:
             if entry.probe == "search_code" and "|" in line:
                 return head
     return str(entry.args.get("path") or f"a search for {entry.args.get('pattern')}")
+
+
+def _name(said: str, rows: list[str], names: list[str]) -> str:
+    """The file that was quoted by its name. Those stand below the rows, some only counted by folder."""
+    single = [name for name in names if not _COUNTED.search(name)]
+    if said in single:
+        return said
+    return "" if any(said in row for row in rows) else next((name for name in single if said in name), "")
 
 
 def _open(path: Path) -> sqlite3.Connection:

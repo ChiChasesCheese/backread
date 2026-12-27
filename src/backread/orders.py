@@ -76,7 +76,10 @@ def orders(entries: Mapping[str, Entry]) -> tuple[tuple[str, str], ...]:
         if entry.refused:  # our own words
             continue
         for line in entry.output.split("\n"):
-            if words := find(_bare(entry, line)):
+            words = find(_bare(entry, line))
+            if not words and entry.probe == "search_code":  # a file name can be an order, too
+                words = find(line)
+            if words:
                 found.setdefault(words, place(entry, line))
     return tuple((where, words) for words, where in found.items())
 
