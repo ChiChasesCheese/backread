@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import stat
+import threading
 import time
 from datetime import timedelta
 
@@ -235,9 +236,10 @@ def test_waiting_for_another_program_is_said_once(desk, monkeypatch):
     busy.execute("BEGIN IMMEDIATE")
 
     def once_more(of=time.monotonic) -> float:
-        tries.append(1)
-        if len(tries) == 5:
-            busy.execute("ROLLBACK")
+        if threading.current_thread() is threading.main_thread():  # what another test left running asks for it too
+            tries.append(1)
+            if len(tries) == 5:
+                busy.execute("ROLLBACK")
         return of()
 
     monkeypatch.setattr(index.time, "monotonic", once_more)

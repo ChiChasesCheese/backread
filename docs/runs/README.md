@@ -255,6 +255,7 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-24 05:39 | 016 what waits, and cards that say what became of it | 741 | 8 | 0 | 37 of 41 | 43, after the review | 24, one of them code that was not needed; one more changes nothing that can be seen, and stays |
 | 12-24 06:58 | 017 what breaks is said in a sentence | 884 | 9 | 0 | all: the file did not load | 80, after the review | 16, two of them code that was not needed |
 | 12-24 16:29 | 018 the whole code, broken place by place | 1,135 | 7 | 0 | those for the faults it found; the others are for code that was there | 7,975, and 202 in SQL | [see below](#018-the-whole-code-broken-place-by-place) |
+| 12-27 09:49 | 019 the look over the list | 1,183 | 7 | 0 | all: the file did not load | 93, 39 of them after the review | 25, six of them code that was not needed |
 
 The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
 one; on GitHub's machines it does, and there the test counts.
@@ -351,4 +352,10 @@ the patterns had been corrected on a part of those lines before.
 - 008: `BG_5`. A sentence about finding no past session had been reworded in one place only. The old words are back.
 - 013: six at once. Older tests asked for "no longer open" where the owner now hears what really became of the draft, and
   for true or false where there is now a reason.
+- 019: a test of `forget` failed now and then, for a fault of backread and not of the test: when another process had just
+  written the index anew, `forget` stopped with "no such table: sessions", about once in 80 times when two ran at once.
+  It is in the published 0.1.0 as well.
+- 019, on GitHub: one test waited for ten minutes and failed. It counts how often the program looks at the clock, and a
+  thread left over from another test looked too. With such a thread it failed 3 times out of 3, and since it counts only
+  its own looks it passed 5 out of 5.
 - 010: `CL_5`. The line that names the repository came between "no past session" and the sessions offered instead.
