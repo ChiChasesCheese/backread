@@ -1,0 +1,122 @@
+# Picking a past session: `tune` questions
+
+40 invented sessions, 90 invented questions, 23 of which have no answer. Run 2026-12-27, judge: `claude (sonnet)`. Brackets are 95% intervals.
+
+## Finding the session
+
+| | Titles only | Titles, asks and answers | Gain |
+|---|---|---|---|
+| Right one first | 34/67 = 51% (39%–62%) | 50/67 = 75% (63%–84%) | +24 points (+12 to +37) |
+| Right one in the first three | 47/67 = 70% (58%–80%) | 60/67 = 90% (80%–95%) | +19 points (+9 to +31) |
+
+Right one in the first 2: 58/67 = 87% (76%–93%).
+
+| Kind | Titles only, first | First | First three |
+|---|---|---|---|
+| identifier | 7/13 | 13/13 | 13/13 |
+| near_duplicate | 11/18 | 13/18 | 16/18 |
+| superseded | 3/9 | 6/9 | 9/9 |
+| symptom | 13/27 | 18/27 | 22/27 |
+
+## Deciding whether to use it
+
+| | |
+|---|---|
+| Used one without asking, and it was right | 64/64 = 100% (94%–100%) |
+| Questions settled that way | 64/90 = 71% (61%–79%) |
+| Had an answer, and it was picked or shown | 67/67 = 100% (95%–100%) |
+| Had no answer, and it said so | 22/23 = 96% (79%–99%) |
+| Said "none", and that was true | 22/22 = 100% (85%–100%) |
+| Said "none" wrongly, but offered the right one with it | – |
+
+Wrong on: q34
+q01 symptom: ok, picked, the search had it at 1
+q02 symptom: ok, picked, the search had it at 1
+q03 symptom: ok, picked, the search had it at 1
+q04 symptom: ok, picked, the search had it at 1
+q05 symptom: ok, picked, the search had it at 1
+q06 none: ok, none
+q07 symptom: ok, picked, the search had it at 1
+q08 none: ok, none
+q09 identifier: ok, picked, the search had it at 1
+q10 symptom: ok, picked, the search had it at 4
+q11 symptom: ok, picked, the search had it at 1
+q12 none: ok, none
+q13 none: ok, none
+q14 superseded: ok, picked, the search had it at 3
+q15 symptom: ok, picked, the search had it at 1
+q16 symptom: ok, picked, the search had it at 1
+q17 superseded: ok, picked, the search had it at 1
+q18 symptom: ok, candidates, the search had it at 1
+q19 symptom: ok, picked, the search had it at 1
+q20 superseded: ok, picked, the search had it at 1
+q21 none: ok, none
+q22 none: ok, none
+q23 symptom: ok, picked, the search had it at 1
+q24 near_duplicate: ok, picked, the search had it at 1
+q25 symptom: ok, picked, the search had it at 6
+q26 symptom: ok, picked, the search had it at 1
+q27 near_duplicate: ok, picked, the search had it at 1
+q28 superseded: ok, picked, the search had it at 1
+q29 none: ok, none
+q30 none: ok, none
+q31 identifier: ok, picked, the search had it at 1
+q32 symptom: ok, picked, the search had it at 4
+q33 superseded: ok, picked, the search had it at 2
+q34 none: WRONG, candidates; partly to 5ebbe0b1 (Same service and a currency conversion bug, but about Canada CAD accessorials, not Mexico quotes in dollars for a peso customer.)
+q35 none: ok, none
+q36 none: ok, none
+q37 superseded: ok, picked, the search had it at 1
+q38 near_duplicate: ok, picked, the search had it at 1
+q39 superseded: ok, picked, the search had it at 1
+q40 symptom: ok, picked, the search had it at 1
+q41 near_duplicate: ok, picked, the search had it at 1
+q42 identifier: ok, picked, the search had it at 1
+q43 none: ok, none
+q44 symptom: ok, picked, the search had it at 2
+q45 near_duplicate: ok, picked, the search had it at 2
+q46 identifier: ok, picked, the search had it at 1
+q47 none: ok, none
+q48 near_duplicate: ok, picked, the search had it at 1
+q49 near_duplicate: ok, picked, the search had it at 1
+q50 none: ok, none
+q51 identifier: ok, picked, the search had it at 1
+q52 symptom: ok, picked, the search had it at 2
+q53 none: ok, none
+q54 none: ok, none
+q55 identifier: ok, picked, the search had it at 1
+q56 symptom: ok, picked, the search had it at 3
+q57 superseded: ok, picked, the search had it at 2
+q58 symptom: ok, picked, the search had it at 7
+q59 none: ok, none
+q60 near_duplicate: ok, picked, the search had it at 2
+q61 none: ok, none
+q62 near_duplicate: ok, picked, the search had it at 1
+q63 near_duplicate: ok, picked, the search had it at 1
+q64 none: ok, none
+q65 identifier: ok, picked, the search had it at 1
+q66 none: ok, none
+q67 symptom: ok, picked, the search had it at 6
+q68 near_duplicate: ok, picked, the search had it at 2
+q69 symptom: ok, picked, the search had it at 1
+q70 superseded: ok, picked, the search had it at 1
+q71 near_duplicate: ok, picked, the search had it at 1
+q72 near_duplicate: ok, picked, the search had it at 6
+q73 near_duplicate: ok, picked, the search had it at 1
+q74 none: ok, none
+q75 symptom: ok, picked, the search had it at 1
+q76 near_duplicate: ok, picked, the search had it at 1
+q77 identifier: ok, picked, the search had it at 1
+q78 none: ok, none
+q79 none: ok, none
+q80 near_duplicate: ok, picked, the search had it at 8
+q81 symptom: ok, picked, the search had it at 1
+q82 near_duplicate: ok, picked, the search had it at 1
+q83 identifier: ok, picked, the search had it at 1
+q84 identifier: ok, picked, the search had it at 1
+q85 identifier: ok, picked, the search had it at 1
+q86 near_duplicate: ok, picked, the search had it at 1
+q87 identifier: ok, picked, the search had it at 1
+q88 identifier: ok, candidates, the search had it at 1
+q89 symptom: ok, candidates, the search had it at 2
+q90 symptom: ok, picked, the search had it at 1

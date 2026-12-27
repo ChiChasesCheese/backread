@@ -28,6 +28,8 @@ planted itself.
 | [8](#8-to-10-what-the-published-version-gets-wrong) | 12-27 08:58 | 5c1070d | find the session, model judge | 90, tuning | sonnet | 91 | none set |
 | [9](#8-to-10-what-the-published-version-gets-wrong) | 12-27 09:00 | 5c1070d | the same, on harder questions | 48, new tuning | sonnet | 48 | none set |
 | [10](#8-to-10-what-the-published-version-gets-wrong) | 12-27 09:00 | 5c1070d | thread to reply, longer threads | 8, new tuning | sonnet | 33 | none set |
+| [11](#11-and-12-with-the-look-over-the-list) | 12-27 09:45 | 0413265 | find the session, with change 019 | 90, tuning | sonnet | 118 | none set |
+| [12](#11-and-12-with-the-look-over-the-list) | 12-27 09:47 | 0413265 | the same, on the harder questions | 48, tuning | sonnet | 109 | none set |
 
 Reports named in a command but not linked here were not kept; what they said is in the output.
 
@@ -183,6 +185,24 @@ Made to see where it goes wrong before [change 019](../../changes/019-look-twice
 
 **Changed after them:** all of change 019. Before "none", the model looks over a list of the other sessions; "partly" is
 narrower; what the search found is shown whole.
+
+## 11 and 12 With the look over the list
+
+Runs 11 ([record](2026-12-27T094510Z-pick-tune/run.json), [output](2026-12-27T094510Z-pick-tune/output.txt)) and
+12 ([record](2026-12-27T094703Z-pick-tune-2/run.json), [output](2026-12-27T094703Z-pick-tune-2/output.txt)).
+The same questions and commands as runs 8 and 9, with change 019.
+
+| | the 90: before | after | the 48: before | after |
+|---|---|---|---|---|
+| Had an answer, and it was picked or shown | 66 of 67 | 67 of 67 | 12 of 36 | **36 of 36** |
+| Had no answer, and it said so | 17 of 23 | 22 of 23 | 10 of 12 | 12 of 12 |
+| Picked without asking, and right | 64 of 64 | 64 of 64 | 8 of 8 | 33 of 33 |
+| Calls | 91 | 118 | 48 | 109 |
+
+These are tuning questions: the 48 were written for these very mistakes, and the change was made after looking at them. So
+this shows that the mistakes are mended, not how often they happen. That is for the exam.
+
+**Changed after them:** nothing in how a session is picked.
 
 ## What is not in the table
 
