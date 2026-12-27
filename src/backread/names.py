@@ -88,7 +88,7 @@ class _Name:
         parts = [part.casefold() for part in _PARTS.findall(f"{folder}/{name}")]
         solid = ["".join(_LETTERS.findall(one)).casefold() for one in f"{folder}/{name}".split("/")]
         last = frozenset(_stem(part.casefold()) for part in _PARTS.findall(name)) - _SMALL
-        return cls("\n" + "\n".join(parts + solid), "".join(solid), _stem(kind.casefold()), last | {_stem(solid[-1])})
+        return cls("\n" + "\n".join(parts + solid), "".join(solid), _stem(kind.casefold()), last)
 
     def has(self, words: tuple[str, ...]) -> float:
         """How many of the words are there. The kind of file alone is no hit: "json" does not mean every .json."""
@@ -101,4 +101,4 @@ class _Name:
         return "\n" + word in self.starts or (word in self.whole and bool(_NO_SPACES.search(word)))
 
     def is_just(self, wanted: list[tuple[str, ...]]) -> bool:
-        return any(self.last - {"".join(words)} <= set(words) for words in wanted)
+        return any(self.last <= {*words, "".join(words)} for words in wanted)

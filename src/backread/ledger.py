@@ -52,7 +52,6 @@ def place(entry: Entry, quote: str) -> str:
         begin = next((n for n, line in enumerate(lines, 1) if is_head(line)), len(lines))
         if name := _name(first, lines[:begin], lines[begin:]):
             return name
-        lines = lines[:begin]
     for line in lines:
         if first in line:
             if entry.probe == "file_history":

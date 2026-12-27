@@ -308,6 +308,8 @@ machines. The pull requests of the first two days were in the private repository
 | 12-26 | everything, published as one commit | a fresh copy, just before publishing, on Python 3.13 and on 3.14 | 1,135 | 7 | 0 |
 | 12-26 05:17 | the same | 5c99934, on main, by GitHub on Python 3.14 | 1,137 | 4 | **1** |
 | 12-27 08:21 | public PR 1, the mended test | 236e3c6, on main, by GitHub on Python 3.12, 3.13 and 3.14 | 1,138 | 4 | 0 |
+| 12-27 11:24 | public PR 2, change 019 and both exams | 122d704, on main, by GitHub on the same three | 1,186 | 4 | 0 |
+| 12-27 11:29 | the same | 122d704, a fresh copy of main, on Python 3.13 | 1,183 | 7 | 0 |
 
 The one failure is in a test, not in backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
 hangs up, and counted on the rest not fitting into the pipe. Python 3.14 reads ahead as much as the pipe holds, 64 KB, when
@@ -333,6 +335,11 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-24 16:29 | 018 the whole code, broken place by place | 1,135 | 7 | 0 | those for the faults it found; the others are for code that was there | 7,975, and 202 in SQL | [see below](#018-the-whole-code-broken-place-by-place) |
 | 12-27 09:49 | 019 the look over the list | 1,183 | 7 | 0 | all: the file did not load | 93, 39 of them after the review | 25, six of them code that was not needed |
 | 12-27 11:04 | 020 what is left out is said | 1,212 | 7 | 0 | all: the file did not load | 91, 43 of them after the review | 15, two of them code that was not needed; two change nothing that can be seen, and stay |
+| 12-27 11:47 and 12:09 | 021 not found is not gone, before and after the review | 1,262 and 1,325 | 7 | **2**, both times the same | all: the file did not load | | |
+| 12-27 12:33 | the same, with the tests for what was broken | 1,343 | 7 | 0 | | 77, after the review | 25, four of them code that was not needed; two change nothing that can be seen, and stay |
+
+The two failures of 021 are in how the tests were started, not in backread. They press Ctrl-C, and a shell that starts something in the
+background has it ignore Ctrl-C. In the foreground both pass.
 
 The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
 one; on GitHub's machines it does, and there the test counts.

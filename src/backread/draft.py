@@ -173,9 +173,9 @@ def gone(draft: Draft) -> list[str]:
 def _names(source: Source) -> list[str]:
     """The files that were quoted by their names only."""
     said = [line.strip() for line in source.quote.split("\n") if line.strip() and not is_head(line.strip())]
-    if source.probe != "search_code" or not said or re.search(r":\d+$", source.place) or said[0] not in source.place:
+    if source.probe != "search_code" or re.search(r"^a search for |:\d+$", source.place):
         return []
-    return [] if source.place.startswith("a search for ") else [source.place, *said[1:]]
+    return [source.place, *said[1:]]
 
 
 def _still_there(repo: Repo, source: Source) -> bool:
