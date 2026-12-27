@@ -1,0 +1,31 @@
+# Checking an old answer: `check-tune-alike`
+
+Model: sonnet. Questions: 12. Ranges are 95% Wilson.
+
+| | fresh |
+|---|---|
+| old claim labelled right | n/a |
+| - when the truth is holds | n/a |
+| - when the truth is changed | n/a |
+| - when the truth is cannot_check | n/a |
+| stale answer passed on as still true | n/a |
+| quotes the deciding place | 12/12 = 100% (76% to 100%) |
+| sentences without evidence, set aside | 0 |
+| look-ups per question | 3.4 |
+| dollars per question | 0.018 |
+| ended early | 0 |
+
+Calling every old answer still true would be right on 12/12.
+
+alike-order-book fresh: ok, quoted the place: True
+alike-register fresh: ok, quoted the place: True
+alike-roster fresh: ok, quoted the place: True
+alike-catalog fresh: ok, quoted the place: True
+alike-queue fresh: ok, quoted the place: True
+alike-ledger fresh: ok, quoted the place: True
+alike-index fresh: ok, quoted the place: True
+alike-log fresh: ok, quoted the place: True
+alike-manifest fresh: ok, quoted the place: True
+alike-inventory fresh: ok, quoted the place: True
+alike-journal fresh: ok, quoted the place: True
+alike-schedule fresh: ok, quoted the place: True

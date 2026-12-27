@@ -10,7 +10,7 @@ Everything here is invented: the people, the systems and the code.
 | `heldout.json` | 48 sessions, 120 questions | one scored run per version |
 | `check-tune.json` | 12 small repositories, each with an old session, a question, and a chat thread that asks the same | tuning the re-check, and reading a thread |
 | `check-tune-2.json` | 8 more, with longer and messier threads, half of them in Chinese | the same |
-| `check-tune-alike.json` | 12 repositories of 650 files, in which one word has a famous owner and four small records are called by it, too. The question means a small one | tuning, for what went wrong on a real repository; only for a check that starts afresh |
+| `check-tune-alike.json` | 12 repositories of 650 files, in which one word has a famous owner and four small records are called by it, too. The question means a small one | tuning, to find out what went wrong on a real repository. It does not show it: the version that failed there gets 11 of 12 here. Only for a check that starts afresh |
 | `check-heldout.json` | 36 more of the same kind | one scored run per version |
 | `heldout-2.json` | 48 new sessions, 120 new questions: 24 symptoms, 18 near duplicates, 14 names, 12 in another language, 12 "is that still so?", 10 corrected later, 30 without an answer | the same, for the versions after 0.1.0 |
 | `check-heldout-2.json` | 36 new cases, each with a chat thread of 3 to 11 messages | the same |

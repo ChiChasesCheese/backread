@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-27T14:08:07+00:00",
+  "ended": "2026-12-27T14:08:38+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "ba3a30a2d24bbcfec5b00eec275b328e2d43b1a8",
+  "uncommitted_changes": false,
+  "command": "backread eval-check --set evals/check-tune-alike.json --starts fresh --jobs 4 --runs /var/folders/6q/njtg5ly535s06nbkc4z54r2r0000gn/T/tmp.esE1EQhPSF/runs-ba3a30a",
+  "questions": "check-tune-alike.json",
+  "questions_sha256": "867193a263888c12519ab419c63dd12b7c488af5c27575b32136de7cc69c839b",
+  "set": "tuning",
+  "count": 12,
+  "claude_code": "2.1.348 (Claude Code)",
+  "python": "3.13.16",
+  "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "calls": 13,
+  "failed_calls": 0,
+  "usd": 0.2521,
+  "models": [
+    "claude-sonnet-5-5"
+  ]
+}

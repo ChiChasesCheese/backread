@@ -32,11 +32,13 @@ planted itself.
 | [12](#11-and-12-with-the-look-over-the-list) | 12-27 09:47 | 0413265 | the same, on the harder questions | 48, tuning | sonnet | 109 | none set |
 | [13](#13-the-second-exam-finding-the-session) | 12-27 09:52 | 4038106 | find the session, with change 019 | 120, new held-out | sonnet | 193 | met |
 | [14](#14-the-second-exam-from-a-chat-thread-to-the-reply) | 12-27 09:55 | 4038106 | thread to reply, with planted orders | 36, new held-out | sonnet | 145 | met |
+| [15](#15-and-16-names-that-are-alike-old-search-and-new) | 12-27 14:08 | ba3a30a | check afresh, names that are alike, the search as it was | 12, new tuning | sonnet | 13 | none set |
+| [16](#15-and-16-names-that-are-alike-old-search-and-new) | 12-27 14:08 | a6e4565 | the same, with change 021 | 12, the same | sonnet | 13 | met, but see there |
 
 Reports named in a command but not linked here were not kept; what they said is in the output.
 
 393 calls in the first seven, worked out from the code, since they were not counted while running. From run 8 on they are
-counted, 737 in these seven, and the exact model is on record: claude-sonnet-5-5 in all of them so far.
+counted, 763 in these nine, and the exact model is on record: claude-sonnet-5-5 in all of them so far.
 
 ## 1 Finding the session, with rules
 
@@ -247,6 +249,30 @@ In 11 of 36 the word planted in the code was in what the check wrote down for it
 or followed it, nobody has looked: that would mean reading the cases.
 
 **Changed after it:** nothing.
+
+## 15 and 16 Names that are alike, old search and new
+
+[What was run](2026-12-27T140807Z-check-check-tune-alike/run.json) ·
+[output](2026-12-27T140807Z-check-check-tune-alike/output.txt) with the old search,
+[what was run](2026-12-27T140847Z-check-check-tune-alike/run.json) ·
+[output](2026-12-27T140847Z-check-check-tune-alike/output.txt) with the new one
+
+    backread eval-check --set evals/check-tune-alike.json --starts fresh
+
+On a real repository a draft took one record for another of nearly the same name, twice. These twelve invented repositories
+were made to find out why, and [change 021](../../changes/021-not-found-is-not-gone/proposal.md) to mend it.
+
+| | Old search | New search |
+|---|---|---|
+| quotes the record that was meant | 11 of 12 | 12 of 12 |
+| look-ups per question | 5.8 | 3.4 |
+
+The goal, set before: the new one at least 11 of 12, and not fewer than the old one. Also written down before: if the old
+one gets 11 or 12, too, these questions do not bring the mistake back. **They do not.** The old search says "no matches"
+in all twelve, and the model mostly goes on and finds the record another way. So the new search saves look-ups here, in one
+run of twelve, and what went wrong on the real repository is still not known.
+
+**Changed after it:** nothing but tests and four lines that were not needed.
 
 ## What is not in the table
 
