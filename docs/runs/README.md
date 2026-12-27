@@ -347,6 +347,8 @@ machines. The pull requests of the first two days were in the private repository
 | 12-27 08:21 | public PR 1, the mended test | 236e3c6, on main, by GitHub on Python 3.12, 3.13 and 3.14 | 1,138 | 4 | 0 |
 | 12-27 11:24 | public PR 2, change 019 and both exams | 122d704, on main, by GitHub on the same three | 1,186 | 4 | 0 |
 | 12-27 11:29 | the same | 122d704, a fresh copy of main, on Python 3.13 | 1,183 | 7 | 0 |
+| 12-27 22:17 | public PR 3 and 4, changes 020 and 021 | 6218985, on main, by GitHub on the same three | 1,346 | 4 | 0 |
+| 12-27 22:20 | the same | 6218985, a fresh copy of main, on Python 3.13 | 1,343 | 7 | 0 |
 
 The one failure is in a test, not in backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
 hangs up, and counted on the rest not fitting into the pipe. Python 3.14 reads ahead as much as the pipe holds, 64 KB, when
