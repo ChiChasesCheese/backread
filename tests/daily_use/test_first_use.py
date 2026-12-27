@@ -241,6 +241,15 @@ def test_FU_3_a_broken_file_can_be_put_aside(home, desk, capsys):
     assert "0 unreadable" in capsys.readouterr().out
 
 
+def test_FU_2_a_look_that_failed_is_said_once(home, desk, login, shop, play, capsys, monkeypatch):
+    monkeypatch.chdir(shop.root)
+    play.will(sessions=["none"], findings=[], sentences=[])
+    ask(desk, "check", "zebra stripes quagga")
+    out, err = capsys.readouterr()
+    said = out + err
+    assert "No past session covers this" in said and said.count("I could not look for sessions that say it") == 1
+
+
 def test_FU_2_going_by_words_is_said_even_when_nothing_fits(home, desk, login, play, claude_is, capsys):
     claude_is("logged out")
     question = "slow " + " ".join(f"zebra{n}" for n in range(20))  # one word in common, too little to show

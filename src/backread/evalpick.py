@@ -69,6 +69,7 @@ class Row:
     fell_back: bool = False
     said: tuple[tuple[str, str, str], ...] = ()
     place: int | None = None  # of the right one in the search
+    near: tuple[str, ...] = ()  # offered with a "none"
 
     @property
     def right(self) -> bool:
@@ -86,13 +87,14 @@ def decisions(sessions: list[dict], questions: list[evalset.Question], judge: Ju
             def watched(db, question, asked_at, hits):
                 seen["hits"] = [h.session_id for h in hits]
                 decision = judge(db, question, asked_at, hits)
-                seen["said"] = decision.said
+                seen["said"], seen["failed"] = decision.said, decision.failed
                 return decision
 
             result = pick(index, q.text, q.asked_at, watched)
             shown = tuple(c.session_id for c in result.candidates)
             place = next((n for n, one in enumerate(seen.get("hits", ()), start=1) if one in q.gold), None)
-            return Row(q, result.outcome, shown, result.note is not None, seen.get("said", ()), place)
+            near = tuple(c.session_id for c in result.near)
+            return Row(q, result.outcome, shown, seen.get("failed", False), seen.get("said", ()), place, near)
 
         return list(pool.map(answer, questions))
 
@@ -131,7 +133,7 @@ def report(name: str, judge_name: str, title: list[Rank], full: list[Rank], rows
         gained = f"{g * 100:+.0f} points ({low * 100:+.0f} to {high * 100:+.0f})"
         lines.append(f"| {label} | {_share(sum(a), len(a))} | {_share(sum(b), len(b))} | {gained} |")
     near = top(full, NEAR)
-    lines += ["", f"Right one among the {NEAR} that are offered when none is picked: {_share(sum(near), len(near))}."]
+    lines += ["", f"Right one in the first {NEAR}: {_share(sum(near), len(near))}."]
     lines += ["", "| Kind | Titles only, first | First | First three |", "|---|---|---|---|"]
     for kind in kinds:
         a = [r for r in title if r.question.kind == kind]
@@ -148,11 +150,13 @@ def report(name: str, judge_name: str, title: list[Rank], full: list[Rank], rows
         f"| Had an answer, and it was picked or shown | {_share(sum(r.right for r in answerable), len(answerable))} |",
         f"| Had no answer, and it said so | {_share(sum(r.right for r in empty), len(empty))} |",
         f'| Said "none", and that was true | {_share(sum(r.right for r in said_none), len(said_none))} |',
-        "",
     ]
+    wrongly = [r for r in said_none if r.question.gold]
+    offered = sum(bool(r.question.gold & set(r.near)) for r in wrongly)
+    lines += [f'| Said "none" wrongly, but offered the right one with it | {_share(offered, len(wrongly))} |', ""]
     if fell_back := sum(r.fell_back for r in rows):
         lines += [
-            f"**The model judge failed on {fell_back} of {len(rows)} questions, so the rules decided those.**",
+            f"**The model failed at some point on {fell_back} of {len(rows)} questions.**",
             "",
         ]
     return "\n".join(lines)
@@ -167,7 +171,7 @@ def told(row: Row) -> str:
     if not row.right:
         wanted = [f"{verdict} to the right one ({reason})" for one, verdict, reason in row.said if one in q.gold]
         taken = [f"{verdict} to {one[:8]} ({reason})" for one, verdict, reason in row.said if one in row.shown]
-        unseen = ["the judge never saw the right one"] if q.gold and row.said and not wanted else []
+        unseen = ["no verdict on the right one"] if q.gold and row.said and not wanted else []
         line += "".join(f"; {what}" for what in [*unseen, *wanted, *taken])
     return line
 

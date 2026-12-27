@@ -26,7 +26,7 @@ from .index import Field, stamp
 from .model import Outcome
 from .pick import SHOWN, Decision, Hit, by_rules, hits_for
 from .redact import redact
-from .text import is_telling
+from .text import is_telling, width
 
 Ask = Callable[[str, str, dict], dict]  # (system, prompt, schema) -> answer
 
@@ -35,8 +35,10 @@ SYSTEM = """You match a new question to past troubleshooting sessions.
 For each candidate decide whether that session already answers the question:
 - "yes": it investigated this same matter, and its conclusion answers the question. Same system, same symptom, and \
 nothing in the question contradicts it.
-- "partly": related and useful to read, but it does not settle the question.
-- "no": a different matter, even if the words or the error message look alike.
+- "partly": it may well be the answer, but the session leaves that open, or it answers only a part of the question.
+- "no": a different matter, even if the words, the code or the error message look alike. That is so when the question \
+names a place, device, version, customer or moment, or an effect, and the session is about another one, unless the \
+session itself says that its cause covers both.
 
 Whether that conclusion is still true today is not your question: the next step checks it. So "is that still so?", \
 "was it ever fixed?" or "it is back, same cause?" is answered by the session that investigated that very matter, also \
@@ -104,22 +106,23 @@ LIST_SCHEMA = {
     "required": ["sessions"],
     "properties": {"sessions": {"type": "array", "items": {"type": "integer"}}},
 }
-_ROOM = 36_000  # characters for the whole list, shared by its lines
+_ROOM = 36_000  # characters of what was said for the whole list, shared by its lines. A Chinese one counts twice
 _LINE = (72, 400)  # and what one session gets of it, at least and at most
 _MOST = 6
 
 
 def _record(db: sqlite3.Connection, hit: Hit, before: str) -> str:
-    """What the judge sees of one session: every ask, shortened, and the closing answer."""
+    """What the judge sees of one session: every ask and answer, shortened, but most of the closing one and of those
+    that the search found."""
     rows = db.execute(
-        "SELECT field, at, text FROM passages WHERE session_id = ? AND at < ? AND field IN ('ask', 'answer') "
+        "SELECT field, id, text FROM passages WHERE session_id = ? AND at < ? AND field IN ('ask', 'answer') "
         "ORDER BY line, block",
         (hit.session_id, before),
     ).fetchall()
     last = max((i for i, (field, _, _) in enumerate(rows) if field == Field.ANSWER), default=-1)
     parts = []
-    for i, (field, _, text) in enumerate(rows):
-        room = 1600 if i == last else 500 if i == 0 else 260
+    for i, (field, passage, text) in enumerate(rows):
+        room = 1600 if i == last or passage in hit.passages[:2] else 500 if i == 0 else 260
         text = " ".join(text.split())
         parts.append(f"{'person' if field == Field.ASK else 'agent'}: {text[:room]}{'…' if len(text) > room else ''}")
     return "\n".join(parts)
@@ -137,22 +140,30 @@ def by_model(ask: Ask, needed: bool = False) -> Callable[[sqlite3.Connection, st
     """`needed`: the caller goes on to other calls, so when Claude Code itself does not work, that is the answer."""
 
     def judge(db: sqlite3.Connection, question: str, asked_at: datetime, hits: Sequence[Hit]) -> Decision:
-        first = opinion(db, question, asked_at, hits) if hits else Decision(Outcome.NONE)
-        if first.outcome is not Outcome.NONE or first.note:
+        failed = "I could not ask the model which past session fits ({}), so this goes by the words alone."
+        first = opinion(db, question, asked_at, hits, failed) if hits else Decision(Outcome.NONE)
+        if first.outcome is not Outcome.NONE or first.failed:
             return first
         try:
-            others = _overlooked(ask, db, question, asked_at, {hit.session_id for hit in hits})
+            others, note = _overlooked(ask, db, question, asked_at, {hit.session_id for hit in hits})
         except (ModelFailed, KeyError, TypeError, AttributeError) as problem:
             if needed and isinstance(problem, Unavailable):
                 raise
             why = problem if isinstance(problem, ModelFailed) else "its answer had the wrong shape"
-            return replace(first, note=f"I could not look for sessions that say it in other words ({why}).")
+            note = f"I could not look for sessions that say it in other words ({why})."
+            return replace(first, note=note, failed=True)
         if not others:
-            return first
-        second = opinion(db, question, asked_at, others)
-        return replace(second, said=first.said + second.said, near=(others[0], *hits[:1]))
+            return replace(first, note=note)
+        failed = "Some past sessions may say it in other words, but I could not look into them ({})."
+        second = opinion(db, question, asked_at, others, failed)
+        near = (*others, *hits) if second.failed else (others[0], *hits[:1], *others[1:])
+        if second.outcome is Outcome.NONE and not second.failed:
+            second = replace(second, note=note)
+        return replace(second, said=first.said + second.said, near=near)
 
-    def opinion(db: sqlite3.Connection, question: str, asked_at: datetime, hits: Sequence[Hit]) -> Decision:
+    def opinion(
+        db: sqlite3.Connection, question: str, asked_at: datetime, hits: Sequence[Hit], failed: str
+    ) -> Decision:
         before = stamp(asked_at)
         ticketed = {hit.session_id: hit.superseded_by for hit in hits}
         shown = dict(zip(string.ascii_uppercase, hits, strict=False))
@@ -180,16 +191,15 @@ def by_model(ask: Ask, needed: bool = False) -> Callable[[sqlite3.Connection, st
             for hit in hits:
                 hit.superseded_by = ticketed[hit.session_id]  # drop anything a half-read answer changed
             why = problem if isinstance(problem, ModelFailed) else "its answer had the wrong shape"
-            note = f"I could not ask the model which past session fits ({why}), so this goes by the words alone."
-            return replace(by_rules(db, question, asked_at, hits), note=note)
+            return replace(by_rules(db, question, asked_at, hits), note=failed.format(why), failed=True)
 
     return judge
 
 
 def _overlooked(
     ask: Ask, db: sqlite3.Connection, question: str, asked_at: datetime, known: set[str]
-) -> list[Hit]:  # fmt: skip
-    """The sessions that a look over the whole list finds, without those that were judged already."""
+) -> tuple[list[Hit], str | None]:
+    """The sessions that a look over the list finds, without those that were judged already, and what to add to a no."""
     before = stamp(asked_at)
     rows = [
         row
@@ -199,19 +209,22 @@ def _overlooked(
             (before,),
         )
         if row[0] not in known
-    ][: _ROOM // _LINE[0]]
+    ]
     if not rows:
-        return []
+        return [], None
+    most, all_of_them = _ROOM // _LINE[0], len(rows)
+    rows = rows[:most]
+    note = f"I looked over the latest {most} of your {all_of_them} other past sessions." if all_of_them > most else None
     room = min(_ROOM // len(rows), _LINE[1])
     lines = [
-        f"{n} | {last[:10]} | {Path(project).name} | {_gist(db, session_id, before, room)}"
+        f"{n} | {last[:10]} | {' '.join(Path(project).name.split())} | {_gist(db, session_id, before, room)}"
         for n, (session_id, project, last) in enumerate(rows, start=1)
     ]
     listed = _escape("\n".join(lines))
     prompt = f"Question, asked {asked_at:%A %Y-%m-%d}:\n{question}\n\n<list>\n{listed}\n</list>"
     named = ask(LIST_SYSTEM.format(most=_MOST), prompt, LIST_SCHEMA)["sessions"]
-    chosen = [rows[n - 1][0] for n in named if 0 < n <= len(rows)]
-    return hits_for(db, chosen[:_MOST], before, known)
+    chosen = list(dict.fromkeys(rows[n - 1][0] for n in named if 0 < n <= len(rows)))
+    return hits_for(db, chosen[:_MOST], before, known), note
 
 
 def _gist(db: sqlite3.Connection, session_id: str, before: str, room: int) -> str:
@@ -223,6 +236,7 @@ def _gist(db: sqlite3.Connection, session_id: str, before: str, room: int) -> st
     for field, order, share in ((Field.ASK, "ASC", room * 3 // 5), (Field.ANSWER, "DESC", room * 2 // 5)):
         if row := db.execute(said.format(order), (session_id, before, field)).fetchone():
             text = " ".join(row[0].split())
+            share = share * len(text) // width(text) if text else share
             parts.append(text if len(text) <= share else f"{text[:share]}…")
     return " | ".join(parts)
 

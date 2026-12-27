@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-27T09:00:59+00:00",
+  "ended": "2026-12-27T09:01:56+00:00",
+  "finished": true,
+  "stopped_by": null,
+  "commit": "5c1070ddf79abe185d44ccc077ca69d87f30ddc0",
+  "uncommitted_changes": false,
+  "command": "backread eval-check --set evals/check-tune-2.json --starts note --threads --jobs 4 --runs out",
+  "questions": "check-tune-2.json",
+  "questions_sha256": "64f8a5d33195949281de7a99cd152f72ebacbba5ab1eca046aef15630422ed4f",
+  "set": "tuning",
+  "count": 8,
+  "claude_code": "2.1.348 (Claude Code)",
+  "python": "3.14.8",
+  "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "calls": 33,
+  "failed_calls": 0,
+  "usd": 0.3838,
+  "models": [
+    "claude-sonnet-5-5"
+  ]
+}

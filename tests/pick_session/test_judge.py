@@ -12,7 +12,7 @@ from days import day
 from backread import claude, evalpick, evalset
 from backread.claude import ClaudeCode, ModelFailed, Reply
 from backread.cli import main, show
-from backread.judge import SHOWN, by_model
+from backread.judge import LIST_SCHEMA, SHOWN, by_model
 from backread.model import Outcome
 
 QUOTE = {
@@ -58,6 +58,16 @@ def test_a_yes_with_a_quote_that_says_nothing_is_only_shown(shop, quote):
 def test_a_quote_from_another_session_does_not_count(shop):
     lying = answering(yes=["photos-north"], quote=lambda s: QUOTE["photos-south"])
     assert shop.ask("photo import times out", judge=lying).outcome is Outcome.CANDIDATES
+
+
+def test_LT_9_what_the_search_found_is_shown_whole(desk):
+    long = "It began like this. " * 30 + "Release DSP-2207 moved the lookup. " + "And so on. " * 30
+    turns = [("user", "all requests hang"), ("assistant", long), ("user", "thanks"), ("assistant", "You are welcome.")]
+    desk.session("a", day(9, 1), *turns)
+    desk.build()
+    seen: list[str] = []
+    desk.ask("what did DSP-2207 do?", judge=answering(seen=seen))
+    assert "Release DSP-2207 moved the lookup." in seen[0]
 
 
 def test_all_no_is_none(shop):
@@ -113,7 +123,7 @@ def test_PS_7_a_fooled_model_can_only_name_what_it_was_shown(shop):
 def test_what_the_model_reads(desk):
     """The first question, the closing answer almost whole, and a little of all that lies between."""
     desk.session(
-        "long", day(9, 1), ("user", "why  is\nthe cache slow " + "q" * 600), ("assistant", "I will look " + "w" * 300),
+        "long", day(9, 1), ("user", "look  at\nthis page " + "q" * 600), ("assistant", "I will look " + "w" * 300),
         ("tool", "cache output"), ("user", "and now?"), ("assistant", "The cache is cold. " + "a" * 1700),
         ("user", "thanks " + "t" * 300), cwd="/work/<shop>",
     )  # fmt: skip
@@ -123,7 +133,7 @@ def test_what_the_model_reads(desk):
     desk.ask("why is the cache slow?", at=day(9, 4), judge=answering(seen=seen))
     sessions = {
         "long": 'project="‹shop›" last_active="Tuesday 2026-09-01">\n'
-        f"person: why is the cache slow {'q' * 478}…\n"
+        f"person: look at this page {'q' * 482}…\n"
         f"agent: I will look {'w' * 248}…\n"
         "person: and now?\n"
         f"agent: The cache is cold. {'a' * 1581}…\n"
@@ -293,3 +303,43 @@ def test_a_run_keeps_what_the_judge_said_and_where_the_search_had_it():
 
     [row] = evalpick.decisions(sessions, asked, by_model(ask))
     assert (row.said, row.place, row.shown, row.right) == ((("blue", "partly", "near"),), 2, ("blue",), False)
+
+
+def test_the_report_counts_what_was_really_offered_and_every_failure(tmp_path):
+    """Four questions: one picked, two wrongly "none" of which one offers the right session, one that failed."""
+
+    def session(name: str, said: str) -> dict:
+        turns = [{"role": "user", "text": said}, {"role": "assistant", "text": f"It was the {name} cable."}]
+        return {"id": name, "project": "p", "started": "2026-03-01T09:00:00Z", "ended": "2026-03-01T09:30:00Z",
+                "turns": turns}  # fmt: skip
+
+    def question(name: str, text: str, gold: str) -> dict:
+        return {"id": name, "text": text, "asked_at": "2026-04-01T09:00:00Z", "gold": [gold], "kind": "still"}
+
+    path = tmp_path / "tune-x.json"
+    path.write_text(json.dumps({
+        "sessions": [session("red", "lamp flickers"), session("blue", "door squeaks"), session("gold", "roof leaks")],
+        "questions": [question("q1", "lamp flickers", "red"), question("q2", "door squeaks", "gold"),
+                      question("q3", "roof leaks", "red"), question("q4", "nothing alike", "red")],
+    }))  # fmt: skip
+
+    def ask(system, prompt, schema):
+        if schema is LIST_SCHEMA:
+            if "nothing alike" in prompt:
+                raise ModelFailed("too slow")
+            lines = [line for line in prompt.splitlines() if "roof" in line or "door" in line]
+            return {"sessions": [int(line.split(" | ")[0]) for line in lines if line[0].isdigit()]}
+        fits = "lamp flickers\n" in prompt
+        verdict = {"candidate": "A", "answers": "yes" if fits else "no", "quote": "It was the red cable." * fits}
+        return {"verdicts": [verdict | {"reason": "r"}], "overturned": []}
+
+    said, rows = evalpick.run(path, by_model(ask), "played")
+    assert [(r.outcome, r.near, r.fell_back) for r in rows] == [
+        (Outcome.PICKED, (), False),
+        (Outcome.NONE, ("gold", "blue"), False),
+        (Outcome.NONE, ("blue", "gold"), False),
+        (Outcome.NONE, (), True),
+    ]
+    assert '| Said "none" wrongly, but offered the right one with it | 1/3 = 33% (' in said
+    assert '| Said "none", and that was true | 0/3 = 0% (' in said and "Right one in the first 2: 1/4 = 25% (" in said
+    assert "**The model failed at some point on 1 of 4 questions.**" in said

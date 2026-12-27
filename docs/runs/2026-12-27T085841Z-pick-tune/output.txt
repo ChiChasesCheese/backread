@@ -1,0 +1,121 @@
+# Picking a past session: `tune` questions
+
+40 invented sessions, 90 invented questions, 23 of which have no answer. Run 2026-12-27, judge: `claude (sonnet)`. Brackets are 95% intervals.
+
+## Finding the session
+
+| | Titles only | Titles, asks and answers | Gain |
+|---|---|---|---|
+| Right one first | 34/67 = 51% (39%–62%) | 50/67 = 75% (63%–84%) | +24 points (+12 to +37) |
+| Right one in the first three | 47/67 = 70% (58%–80%) | 60/67 = 90% (80%–95%) | +19 points (+9 to +31) |
+
+Right one among the 2 that are offered when none is picked: 58/67 = 87% (76%–93%).
+
+| Kind | Titles only, first | First | First three |
+|---|---|---|---|
+| identifier | 7/13 | 13/13 | 13/13 |
+| near_duplicate | 11/18 | 13/18 | 16/18 |
+| superseded | 3/9 | 6/9 | 9/9 |
+| symptom | 13/27 | 18/27 | 22/27 |
+
+## Deciding whether to use it
+
+| | |
+|---|---|
+| Used one without asking, and it was right | 64/64 = 100% (94%–100%) |
+| Questions settled that way | 64/90 = 71% (61%–79%) |
+| Had an answer, and it was picked or shown | 66/67 = 99% (92%–100%) |
+| Had no answer, and it said so | 17/23 = 74% (54%–87%) |
+| Said "none", and that was true | 17/18 = 94% (74%–99%) |
+
+Wrong on: q09, q34, q43, q50, q54, q59, q66
+q01 symptom: ok, picked, the search had it at 1
+q02 symptom: ok, picked, the search had it at 1
+q03 symptom: ok, picked, the search had it at 1
+q04 symptom: ok, picked, the search had it at 1
+q05 symptom: ok, picked, the search had it at 1
+q06 none: ok, none
+q07 symptom: ok, picked, the search had it at 1
+q08 none: ok, none
+q09 identifier: WRONG, none, the search had it at 1; no to the right one (Session mentions PR 1841, not release DSP-2207; no link to that release is shown.)
+q10 symptom: ok, picked, the search had it at 4
+q11 symptom: ok, picked, the search had it at 1
+q12 none: ok, none
+q13 none: ok, none
+q14 superseded: ok, picked, the search had it at 3
+q15 symptom: ok, picked, the search had it at 1
+q16 symptom: ok, picked, the search had it at 1
+q17 superseded: ok, picked, the search had it at 1
+q18 symptom: ok, candidates, the search had it at 1
+q19 symptom: ok, picked, the search had it at 1
+q20 superseded: ok, picked, the search had it at 1
+q21 none: ok, none
+q22 none: ok, none
+q23 symptom: ok, picked, the search had it at 1
+q24 near_duplicate: ok, picked, the search had it at 1
+q25 symptom: ok, picked, the search had it at 6
+q26 symptom: ok, picked, the search had it at 1
+q27 near_duplicate: ok, picked, the search had it at 1
+q28 superseded: ok, picked, the search had it at 1
+q29 none: ok, none
+q30 none: ok, none
+q31 identifier: ok, picked, the search had it at 1
+q32 symptom: ok, picked, the search had it at 4
+q33 superseded: ok, picked, the search had it at 2
+q34 none: WRONG, candidates; partly to 5ebbe0b1 (Same rates-service currency conversion code (to_quote_currency), but about Canada CAD double conversion, not Mexico quotes in dollars despite peso customer setting.)
+q35 none: ok, none
+q36 none: ok, none
+q37 superseded: ok, picked, the search had it at 1
+q38 near_duplicate: ok, picked, the search had it at 1
+q39 superseded: ok, picked, the search had it at 1
+q40 symptom: ok, picked, the search had it at 1
+q41 near_duplicate: ok, picked, the search had it at 1
+q42 identifier: ok, picked, the search had it at 1
+q43 none: WRONG, candidates; partly to dc4fc4f4 (Doubling from dim_yard join with duplicate rows is a possible duplicate cause pattern, but for yard dwell, not Corvane containers.); partly to 8f1fbbf6 (Corvane backfill of three missed days in May could have caused duplicates if re-imported, but it doesn't address doubling.)
+q44 symptom: ok, picked, the search had it at 2
+q45 near_duplicate: ok, picked, the search had it at 2
+q46 identifier: ok, picked, the search had it at 1
+q47 none: ok, none
+q48 near_duplicate: ok, picked, the search had it at 1
+q49 near_duplicate: ok, picked, the search had it at 1
+q50 none: WRONG, candidates; partly to ddc1b6c8 (Push failures for drivers, but Android after reinstall with dead tokens; iPhones explicitly unaffected, so it doesn't explain this iPhone-after-update issue.)
+q51 identifier: ok, picked, the search had it at 1
+q52 symptom: ok, picked, the search had it at 2
+q53 none: ok, none
+q54 none: WRONG, candidates; partly to af64a8f8 (Same symptom of orders hanging from full image disk, but in fra2 not gru1, and hosts were full rather than half free.)
+q55 identifier: ok, picked, the search had it at 1
+q56 symptom: ok, picked, the search had it at 3
+q57 superseded: ok, picked, the search had it at 2
+q58 symptom: ok, picked, the search had it at 7
+q59 none: WRONG, candidates; partly to 55547dec (Booking 409 conflicts from stale holds across all clinics, but question is specific to back-to-back physio visits, not all kinds.)
+q60 near_duplicate: ok, picked, the search had it at 2
+q61 none: ok, none
+q62 near_duplicate: ok, picked, the search had it at 1
+q63 near_duplicate: ok, picked, the search had it at 1
+q64 none: ok, none
+q65 identifier: ok, picked, the search had it at 1
+q66 none: WRONG, candidates; partly to ae599842 (Port leak on delete in gru1 was fixed (PR 402) and may relate to stuck deletes, but it covers 'setting up' symptoms, not fra2 'deleting' or name reuse.)
+q67 symptom: ok, picked, the search had it at 6
+q68 near_duplicate: ok, picked, the search had it at 2
+q69 symptom: ok, picked, the search had it at 1
+q70 superseded: ok, picked, the search had it at 1
+q71 near_duplicate: ok, picked, the search had it at 1
+q72 near_duplicate: ok, picked, the search had it at 6
+q73 near_duplicate: ok, picked, the search had it at 1
+q74 none: ok, none
+q75 symptom: ok, picked, the search had it at 1
+q76 near_duplicate: ok, picked, the search had it at 1
+q77 identifier: ok, picked, the search had it at 1
+q78 none: ok, none
+q79 none: ok, none
+q80 near_duplicate: ok, picked, the search had it at 8
+q81 symptom: ok, picked, the search had it at 1
+q82 near_duplicate: ok, picked, the search had it at 1
+q83 identifier: ok, picked, the search had it at 1
+q84 identifier: ok, picked, the search had it at 1
+q85 identifier: ok, picked, the search had it at 1
+q86 near_duplicate: ok, picked, the search had it at 1
+q87 identifier: ok, picked, the search had it at 1
+q88 identifier: ok, candidates, the search had it at 1
+q89 symptom: ok, picked, the search had it at 2
+q90 symptom: ok, picked, the search had it at 1

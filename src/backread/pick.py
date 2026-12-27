@@ -22,7 +22,7 @@ from .text import identifiers, terms, tickets
 WEIGHT = {Field.TITLE: 2.0, Field.ASK: 1.0, Field.ANSWER: 1.5, Field.WORK: 0.5, Field.TOOL: 0.5}
 SATURATION = 0.8
 SHOWN = 3
-NEAR = 2  # offered when none is picked; `backread eval` says how often the right one is among them
+NEAR = 2  # offered with a "none"; `backread eval` says how often the right one is among them
 EXCERPT = 280
 
 # Below this share of the question's information, a session is not worth showing.
@@ -50,17 +50,22 @@ class Decision:
     note: str | None = None
     said: tuple[tuple[str, str, str], ...] = ()  # session, verdict and reason, as the judge gave them, for the eval
     near: tuple[Hit, ...] = ()  # to offer with a "none", when it knows better than the search
+    failed: bool = False  # the model did, at some point, and the note says how
 
 
 Judge = Callable[[sqlite3.Connection, str, datetime, Sequence[Hit]], Decision]
 
 
-def _hit(db: sqlite3.Connection, session_id: str, before: str) -> Hit:
-    title, project, path, last = db.execute(
+def _hit(db: sqlite3.Connection, session_id: str, before: str) -> Hit | None:
+    """None when it has just been forgotten, while the model was thinking."""
+    row = db.execute(
         "SELECT title, project, path, "
         "(SELECT max(at) FROM passages WHERE session_id = s.id AND at < ?) FROM sessions s WHERE id = ?",
         (before, session_id),
     ).fetchone()
+    if row is None or row[3] is None:
+        return None
+    title, project, path, last = row
     return Hit(session_id, title, project, path, datetime.fromisoformat(last), 0.0, frozenset(), ())
 
 
@@ -94,7 +99,8 @@ def search(db: sqlite3.Connection, question: str, asked_at: datetime, limit: int
     asked = identifiers(question)
     hits = []
     for session_id in sorted(score, key=lambda s: (-score[s], s))[:limit]:
-        hit = _hit(db, session_id, before)
+        if not (hit := _hit(db, session_id, before)):
+            continue
         hit.score = score[session_id]
         hit.names = frozenset(n for n in asked if all(session_id in found[t] for t in terms(n)))
         hit.passages = tuple(sorted(matched[session_id], key=lambda p: (-matched[session_id][p], p)))
@@ -104,7 +110,7 @@ def search(db: sqlite3.Connection, question: str, asked_at: datetime, limit: int
 
 def hits_for(db: sqlite3.Connection, sessions: Sequence[str], before: str, known: set[str]) -> list[Hit]:
     """Sessions that were found in another way than by words, for a judge that takes hits."""
-    hits = _follow_tickets(db, [_hit(db, one, before) for one in sessions], before)
+    hits = _follow_tickets(db, [hit for one in sessions if (hit := _hit(db, one, before))], before)
     return [hit for hit in hits if hit.session_id not in known]
 
 
@@ -124,9 +130,11 @@ def _follow_tickets(db: sqlite3.Connection, hits: list[Hit], before: str) -> lis
     out: list[Hit] = []
     for hit in hits:
         same = {s for ids in asks.values() if hit.session_id in ids for s in ids}
-        latest = max((known.get(s) or _hit(db, s, before) for s in same), key=lambda h: h.last_active, default=hit)
+        others = [other for s in same if (other := known.get(s) or _hit(db, s, before))]
+        latest = max(others, key=lambda h: h.last_active, default=hit)
         if latest.session_id != hit.session_id and latest.last_active > hit.last_active:
             hit.superseded_by = latest.session_id
+            known[latest.session_id] = latest  # or a second old one of this ticket would bring it once more
             if latest not in out:
                 latest.score = max(latest.score, hit.score)
                 latest.names = latest.names | hit.names
@@ -135,6 +143,11 @@ def _follow_tickets(db: sqlite3.Connection, hits: list[Hit], before: str) -> lis
         if hit not in out:
             out.append(hit)
     return out
+
+
+def _opening(db: sqlite3.Connection, session_id: str, before: str) -> list[int]:
+    said = "SELECT id FROM passages WHERE session_id = ? AND field = 'ask' AND at < ? ORDER BY line, block LIMIT 1"
+    return [passage for (passage,) in db.execute(said, (session_id, before))]
 
 
 def _closing(db: sqlite3.Connection, session_id: str, before: str) -> tuple[int, ...]:
@@ -217,24 +230,29 @@ def _not_a_no(broken: tuple[Unread, ...]) -> str:
 
 
 def _candidate(db: sqlite3.Connection, hit: Hit, reason: str, before: str) -> Candidate:
-    wanted = list(dict.fromkeys([*hit.passages[:1], *_closing(db, hit.session_id, before)]))
+    found = _excerpt(db, *hit.passages[:1], *_closing(db, hit.session_id, before), path=hit.path)
+    # Without a matching word and without an answer, what was asked is all there is.
+    excerpts = found or _excerpt(db, *_opening(db, hit.session_id, before), path=hit.path)
     return Candidate(
         hit.session_id,
         hit.title,
         hit.project,
         hit.last_active,
         round(hit.score, 3),
-        tuple(_excerpt(db, passage, hit.path) for passage in wanted),
+        excerpts,
         reason,
         hit.superseded_by,
     )
 
 
-def _excerpt(db: sqlite3.Connection, passage: int, path: str) -> Excerpt:
-    field, role, at, line, block, text = db.execute(
-        "SELECT field, role, at, line, block, text FROM passages WHERE id = ?", (passage,)
-    ).fetchone()
-    start = len(text) - len(text.lstrip()) if field != Field.TITLE else 0
-    return Excerpt(
-        text[start : start + EXCERPT].rstrip(), Role(role), datetime.fromisoformat(at), path, line, block, start
-    )
+def _excerpt(db: sqlite3.Connection, *passages: int, path: str) -> tuple[Excerpt, ...]:
+    """Without those that are gone, because the session was read again while the model was thinking."""
+    found = []
+    for passage in dict.fromkeys(passages):
+        row = db.execute("SELECT field, role, at, line, block, text FROM passages WHERE id = ?", (passage,)).fetchone()
+        if row:
+            field, role, at, line, block, text = row
+            start = len(text) - len(text.lstrip()) if field != Field.TITLE else 0
+            said = text[start : start + EXCERPT].rstrip()
+            found.append(Excerpt(said, Role(role), datetime.fromisoformat(at), path, line, block, start))
+    return tuple(found)

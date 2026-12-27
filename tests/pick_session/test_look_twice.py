@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+import sqlite3
 from datetime import timedelta
 
 import pytest
 from days import day
 
 from backread.claude import ModelFailed, Unavailable
+from backread.index import forget
 from backread.judge import LIST_SCHEMA, SYSTEM, by_model
 from backread.model import Outcome
 from backread.note import write_note
@@ -151,8 +153,24 @@ def test_LT_4_a_second_opinion_that_failed_is_said(house):
                 raise ModelFailed("over the limit")
             return super().__call__(system, prompt, schema)
 
-    result = house.ask("why is it wet?", judge=by_model(Tired(["basement"])))
-    assert result.outcome is Outcome.NONE and "over the limit" in result.note
+    result = house.ask("lamp flickers", judge=by_model(Tired(["basement", "door"])))
+    assert result.outcome is Outcome.NONE
+    assert (
+        result.note == "Some past sessions may say it in other words, but I could not look into them (over the limit)."
+    )
+    assert [c.session_id for c in result.near] == ["pump", "door"]  # what the model named, before the words
+
+
+def test_LT_4_claude_goes_away_before_the_last_question(house):
+    class Gone(Model):
+        def __call__(self, system, prompt, schema):
+            if self.lists:
+                raise Unavailable("not signed in")
+            return super().__call__(system, prompt, schema)
+
+    assert "not signed in" in house.ask("why is it wet?", judge=by_model(Gone(["basement"]))).note
+    with pytest.raises(Unavailable):
+        house.ask("why is it wet?", judge=by_model(Gone(["basement"]), needed=True))
 
 
 def test_LT_4_a_model_that_failed_is_not_asked_again(house):
@@ -232,6 +250,44 @@ def test_LT_3_what_the_judge_said_both_times_is_kept_for_a_score(house):
     assert heard(Model()) == heard(Model(list_answer=ModelFailed("too slow"))) == [("lamp", "no")]
 
 
+def test_LT_6_an_old_one_that_was_left_out_is_said(desk):
+    desk.session("old", day(1, 1), ("user", "basement floods"), ("assistant", CAUSE))
+    desk.build()
+    db = sqlite3.connect(desk.index)
+    for n in range(500):
+        at = f"2026-09-01T00:00:00.{n:06}+00:00"
+        db.execute(
+            "INSERT INTO sessions VALUES (?, (SELECT path FROM files), 't', '/work/shop', ?, ?)", (f"s{n}", at, at)
+        )
+        row = (f"s{n}", "ask", "user", at, 1, 0, "x")
+        db.execute("INSERT INTO passages (session_id, field, role, at, line, block, text) VALUES (?,?,?,?,?,?,?)", row)
+    db.commit()
+    db.close()
+    model = Model(["basement"], yes=CAUSE)
+    result = desk.ask("why is it wet?", judge=by_model(model))
+    assert (
+        result.outcome is Outcome.NONE
+        and result.note == "I looked over the latest 500 of your 501 other past sessions."
+    )
+    assert "\n500 | " in model.lists[0] and "\n501 | " not in model.lists[0]
+
+
+def test_LT_6_a_chinese_line_is_half_as_long(desk):
+    desk.session("长", day(9, 1), ("user", "水" * 900), ("assistant", "阀" * 900))
+    desk.build()
+    model = Model()
+    desk.ask("why is it wet?", judge=by_model(model))
+    assert (model.lists[0].count("水"), model.lists[0].count("阀")) == (120, 80)
+
+
+def test_LT_7_the_second_one_is_there_without_a_word_too(house):
+    near = house.ask("why is it wet?", judge=by_model(Model(["basement", "door", "lamp"]))).near
+    assert [(c.session_id, c.reason) for c in near] == [
+        ("pump", "closest by what it is about"),
+        ("door", "closest by what it is about"),
+    ]
+
+
 def test_LT_7_one_by_meaning_and_one_by_words(house):
     result = house.ask("lamp flickers", judge=by_model(Model(["basement", "door"])))
     assert result.outcome is Outcome.NONE
@@ -248,6 +304,53 @@ def test_LT_7_a_later_session_on_the_same_ticket_comes_along(desk):
     desk.build()
     result = desk.ask("why is it wet?", judge=by_model(Model(["basement"], yes="a pipe leaks")))
     assert (result.outcome, result.candidates[0].session_id) == (Outcome.PICKED, "new")
+
+
+def test_LT_7_two_old_ones_of_a_ticket_bring_the_newest_once(desk):
+    for n in (1, 2):
+        desk.session(f"old{n}", day(9, n), ("user", "HS-7 basement floods"), ("assistant", CAUSE))
+    desk.session("new", day(9, 9), ("user", "HS-7 is back"), ("assistant", "The valve was fine, a pipe leaks."))
+    desk.build()
+    model = Model(["basement"], yes="a pipe leaks")
+    result = desk.ask("why is it wet?", judge=by_model(model))
+    assert (result.outcome, result.candidates[0].session_id) == (Outcome.PICKED, "new")
+    assert model.prompts[-1].count("<session name=") == 3
+
+
+def test_LT_1_without_an_answer_what_was_asked_is_quoted(desk):
+    desk.session("open", day(9, 1), ("user", "basement floods every night"))
+    desk.build()
+    result = desk.ask("why is it wet?", judge=by_model(Model(["basement"])))
+    assert [e.text for e in result.near[0].excerpts] == ["basement floods every night"]
+
+
+@pytest.mark.parametrize("what", ["read again", "forgotten"])
+def test_LT_5_the_index_changes_while_the_model_thinks(house, what):
+    class Slow(Model):
+        def __call__(self, system, prompt, schema):
+            if self.lists and what == "read again":
+                house.session(
+                    "pump", day(9, 1), ("user", "basement floods every night"), ("assistant", CAUSE), ("user", "ok")
+                )
+                house.build()
+            answer = super().__call__(system, prompt, schema)
+            if schema is LIST_SCHEMA and what == "forgotten":
+                forget(house.index, "pump")
+            return answer
+
+    result = house.ask("lamp flickers", judge=by_model(Slow(["basement"], yes=CAUSE)))
+    if what == "read again":
+        assert (result.outcome, result.candidates[0].excerpts[-1].text) == (Outcome.PICKED, CAUSE)
+    else:
+        assert (result.outcome, result.note, [c.session_id for c in result.near]) == (Outcome.NONE, None, ["lamp"])
+
+
+def test_LT_5_a_folder_name_makes_no_line_of_its_own(desk):
+    desk.session("odd", day(9, 1), ("user", "basement floods"), ("assistant", CAUSE), cwd="/work/a\n9 | b")
+    desk.build()
+    model = Model()
+    desk.ask("why is it wet?", judge=by_model(model))
+    assert "\n1 | 2026-09-01 | a 9 | b | basement floods | " in model.lists[0]
 
 
 def test_LT_7_a_later_one_that_was_judged_already_is_not_judged_again(desk):

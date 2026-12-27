@@ -196,7 +196,7 @@ class Look:
             if found.outcome is Outcome.PICKED:
                 session = found.candidates[0].session_id
             else:
-                asides.append(self.show(replace(found, near=())))  # they are offered, not only named
+                asides.append(self.show(replace(found, near=(), note=None)))  # they are offered, not only named
                 near = found.near
         old = self._session(session) if session else None
         repo, how = self._where(old)

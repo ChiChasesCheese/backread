@@ -404,7 +404,7 @@ def test_what_picking_is_scored_with(scored, tmp_path, monkeypatch, judge, name)
     said = scored(*words)[1].splitlines()
     assert said[1] == "Wrong on: q2, q3, q4, q5"
     assert said[5:7] == [
-        "q4 still: WRONG, none, the search had it nowhere; the judge never saw the right one",
+        "q4 still: WRONG, none, the search had it nowhere; no verdict on the right one",
         "q5 still: WRONG, none, the search had it nowhere",
     ]
     assert said[3:5] == [

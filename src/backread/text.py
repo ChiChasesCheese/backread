@@ -36,10 +36,14 @@ def is_identifier(token: str) -> bool:
     )
 
 
+def width(text: str) -> int:
+    """Its length, but a Chinese character says as much as two letters, or more."""
+    return len(text) + sum(len(run) for run in _CJK.findall(text))
+
+
 def is_telling(quote: str) -> bool:
-    """Long enough to have been copied from one place. A Chinese character says as much as two letters, or more."""
-    quote = quote.strip()
-    return len(quote) + sum(len(run) for run in _CJK.findall(quote)) >= 12
+    """Long enough to have been copied from one place."""
+    return width(quote.strip()) >= 12
 
 
 def tickets(text: str) -> set[str]:

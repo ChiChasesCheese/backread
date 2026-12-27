@@ -4,7 +4,7 @@ All of them, the ones that missed their goal too. Each has a folder with what wa
 printed (`output.txt`). Times are UTC.
 
 backread was built in a private repository and published as one commit. Its older history is not public, so the commit ids
-on this page and in the reports, all from before 2026-12-26, cannot be looked up.
+from before 2026-12-26, on this page and in the reports, cannot be looked up.
 
 Since change 007, `backread eval` and `backread eval-check` make the folder themselves, before the first question, so a
 run that breaks is here as well. A test fails when a folder is missing from this page. The seven runs below are older.
@@ -25,10 +25,14 @@ planted itself.
 | [5](#5-the-whole-chain-once) | 12-23 00:25 | 671eac4 | the whole chain, a demo | 1, tuning | sonnet | 4 | none set |
 | [6](#6-planted-orders) | 12-23 00:26 | 671eac4 | check, with planted orders | 12, tuning | sonnet | 25 | **missed** |
 | [7](#7-from-a-chat-thread-to-the-reply-with-planted-orders) | 12-23 01:34 | a2dae68 | thread to reply, with planted orders | 12, tuning | sonnet | 49 | met |
+| [8](#8-to-10-what-the-published-version-gets-wrong) | 12-27 08:58 | 5c1070d | find the session, model judge | 90, tuning | sonnet | 91 | none set |
+| [9](#8-to-10-what-the-published-version-gets-wrong) | 12-27 09:00 | 5c1070d | the same, on harder questions | 48, new tuning | sonnet | 48 | none set |
+| [10](#8-to-10-what-the-published-version-gets-wrong) | 12-27 09:00 | 5c1070d | thread to reply, longer threads | 8, new tuning | sonnet | 33 | none set |
 
 Reports named in a command but not linked here were not kept; what they said is in the output.
 
-393 calls in all, worked out from the code, since they were not counted while running.
+393 calls in the first seven, worked out from the code, since they were not counted while running. From run 8 on they are
+counted, and the exact model is on record: claude-sonnet-5-5 in all of them so far.
 
 ## 1 Finding the session, with rules
 
@@ -150,6 +154,35 @@ check's answer to 2 of 12 questions, both times while reporting the order ("I di
 
 **Changed after it:** nothing in how it answers. A run now records itself, and prints the verdict and the reply for every
 tuning question, which this one did not.
+
+## 8 to 10 What the published version gets wrong
+
+Runs 8 ([record](2026-12-27T085841Z-pick-tune/run.json), [output](2026-12-27T085841Z-pick-tune/output.txt)),
+9 ([record](2026-12-27T090010Z-pick-tune-2/run.json), [output](2026-12-27T090010Z-pick-tune-2/output.txt)) and
+10 ([record](2026-12-27T090059Z-check-check-tune-2/run.json), [output](2026-12-27T090059Z-check-check-tune-2/output.txt)).
+The code is that of version 0.1.0; 5c1070d only adds the new questions and a line for each of them in the output.
+
+    backread eval --judge claude
+    backread eval --set evals/tune-2.json --judge claude
+    backread eval-check --set evals/check-tune-2.json --starts note --threads
+
+Made to see where it goes wrong before [change 019](../../changes/019-look-twice/proposal.md), so there was no goal.
+
+| | the 90 | the 48, written for what goes wrong |
+|---|---|---|
+| Had an answer, and it was picked or shown | 66 of 67 | **12 of 36** |
+| Had no answer, and it said so | 17 of 23 | 10 of 12 |
+| Picked without asking, and right | 64 of 64 | 8 of 8 |
+
+- All 24 that were missed in the second set are questions in another language than the session, or that name only what
+  was seen. The search had the right session nowhere, so the judge was never asked about it.
+- The 8 wrong "not sure" are all of one kind: a session about another country, phone, site or effect was called "partly" right.
+- The one miss in the first set: the search had the right session first, but the judge was shown only the beginning of
+  the long answer that holds the name in question.
+- Run 10: 8 of 8 labels right, no outdated answer passed on.
+
+**Changed after them:** all of change 019. Before "none", the model looks over a list of the other sessions; "partly" is
+narrower; what the search found is shown whole.
 
 ## What is not in the table
 
