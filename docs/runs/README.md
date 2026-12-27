@@ -296,6 +296,7 @@ On the author's own machine. Real sessions are private, so there are only counts
 | 12-24 01:51 | the same for a second batch | only 4 sessions fitted: 2 right, 0 wrong, 2 that the judge could not tell |
 | 12-27 10:00 | three questions with change 019, about 10 calls, 4 sessions read, a repository of 27,576 files and 103 commits | one draft after 25 seconds that could be sent as it was. One question in another language than the session: the right one was offered after 3 seconds, not picked, and it waited. One that no session answers: it said so, and the draft after 21 seconds **could not be used** |
 | 12-27 11:19 | the same three again with change 020, nothing else different; 11 look-ups in the code. The calls to the model were not counted: this row first said "11 calls", which was wrong | the same outcome for all three, after 25, 3 and 20 seconds. The draft that could not be used **still cannot**, and for the same reason |
+| 12-27, before 21:47 | the last of these questions once more, on its own, with change 021 (785277e), 3 calls to the model; a new clone of the same repository at the same commit | **the right record this time**, after 25 seconds. The draft still **could not be sent as it was**: its last sentence gave advice and left out what depends on the things it would change. Without that sentence it could be sent |
 
 **None of this is an accuracy figure.** Nearly all of these sessions are about one and the same repository, and the judge was
 not fully blind. It would take more sessions, from several repositories.
@@ -318,7 +319,17 @@ not fully blind. It would take more sessions, from several repositories.
 same name, and said it had found no separate one. There is one. We thought the search was to blame, mended it and asked
 again: the same mistake. So that was not the cause, or not all of it.
 
-There was no secret in the sessions of these two tries, so the masking was not tried again.
+With change 021 the third try got it right. **What that shows:** the mistake does not come every time, and this version
+can get that question right in a repository of this size. **What it does not show:** that the new search mended it. The
+new part, the list of files by their name, never named that record, and the check never opened it. That upper and lower
+case are now the same may have helped, or change 020, or luck: even with nothing changed, a program that is right one time
+in three gives wrong, wrong, right about one time in seven. What the first two tries looked up was deleted with their
+temporary folder, so why they went wrong can no longer be found out. From now on the record of such a try is kept.
+
+**Not mended either:** advice in a draft that does not say what depends on the thing it would change. The owner has to
+notice it before sending.
+
+There was no secret in the sessions of these three tries, so the masking was not tried again.
 
 ## Tests at each merge into main
 
