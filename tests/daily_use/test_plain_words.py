@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from service_tools import APP, BOT
 
-from backread import cli, files, journal, ledger, service, slack
+from backread import cli, files, index, journal, ledger, service, slack
 from backread.cli import main
 from backread.flow import Flow
 from backread.index import IndexBroken, built_at, connect
@@ -281,6 +281,21 @@ def test_PW_2_forgetting_two_at_once(used):
     both = [subprocess.Popen([sys.executable, "-c", run, *names[n::2]], env=env, stdout=-1) for n in (0, 1)]
     assert [one.wait(30) for one in both] == [0, 0]
     assert set((used / "forgotten.txt").read_text().split()) == set(names)
+
+
+def test_PW_2_forgetting_right_after_another_wrote_the_index_anew(used, monkeypatch):
+    """SQLite then says "no such table: sessions", when the first thing it gets is the deletion."""
+    real = index._create
+
+    def and_then_another_tidies_up(path, say=None):
+        db, other = real(path), sqlite3.connect(path)
+        other.execute("VACUUM")
+        other.close()
+        return db
+
+    monkeypatch.setattr(index, "_create", and_then_another_tidies_up)
+    assert main(["forget", "s1"]) == 0
+    assert (used / "forgotten.txt").read_text() == "s1\n"
 
 
 def test_PW_2_a_link_stays_a_link(used, tmp_path):

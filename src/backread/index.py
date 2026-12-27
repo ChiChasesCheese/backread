@@ -201,6 +201,9 @@ def forget(path: Path, session_id: str, say: Say = lambda text: None) -> bool:
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")  # also for the list, or two at once would each write their own
+            # If another process has just written the file anew, SQLite does not see the tables when a deletion is the
+            # first thing it is asked for: "no such table: sessions". After any reading it does.
+            db.execute("SELECT 1 FROM sessions LIMIT 1").fetchone()
             if session_id not in (out := _kept_out(path)):
                 put(_forgotten(path), "".join(f"{one}\n" for one in sorted(out | {session_id})).encode())
             known = db.execute("DELETE FROM sessions WHERE id = ?", (session_id,)).rowcount > 0
