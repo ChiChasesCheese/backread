@@ -269,7 +269,7 @@ On the author's own machine. Real sessions are private, so there are only counts
 | 12-24 01:45 | whether those 30 are right, judged by another AI session | 27 right, 0 wrong, 3 that the judge could not tell |
 | 12-24 01:51 | the same for a second batch | only 4 sessions fitted: 2 right, 0 wrong, 2 that the judge could not tell |
 | 12-27 10:00 | three questions with change 019, about 10 calls, 4 sessions read, a repository of 27,576 files and 103 commits | one draft after 25 seconds that could be sent as it was. One question in another language than the session: the right one was offered after 3 seconds, not picked, and it waited. One that no session answers: it said so, and the draft after 21 seconds **could not be used** |
-| 12-27 11:19 | the same three again with change 020, 11 calls, nothing else different | the same outcome for all three, after 25, 3 and 20 seconds. The draft that could not be used **still cannot**, and for the same reason |
+| 12-27 11:19 | the same three again with change 020, nothing else different; 11 look-ups in the code. The calls to the model were not counted: this row first said "11 calls", which was wrong | the same outcome for all three, after 25, 3 and 20 seconds. The draft that could not be used **still cannot**, and for the same reason |
 
 **None of this is an accuracy figure.** Nearly all of these sessions are about one and the same repository, and the judge was
 not fully blind. It would take more sessions, from several repositories.
