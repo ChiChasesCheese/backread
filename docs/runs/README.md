@@ -269,6 +269,7 @@ On the author's own machine. Real sessions are private, so there are only counts
 | 12-24 01:45 | whether those 30 are right, judged by another AI session | 27 right, 0 wrong, 3 that the judge could not tell |
 | 12-24 01:51 | the same for a second batch | only 4 sessions fitted: 2 right, 0 wrong, 2 that the judge could not tell |
 | 12-27 10:00 | three questions with change 019, about 10 calls, 4 sessions read, a repository of 27,576 files and 103 commits | one draft after 25 seconds that could be sent as it was. One question in another language than the session: the right one was offered after 3 seconds, not picked, and it waited. One that no session answers: it said so, and the draft after 21 seconds **could not be used** |
+| 12-27 11:19 | the same three again with change 020, 11 calls, nothing else different | the same outcome for all three, after 25, 3 and 20 seconds. The draft that could not be used **still cannot**, and for the same reason |
 
 **None of this is an accuracy figure.** Nearly all of these sessions are about one and the same repository, and the judge was
 not fully blind. It would take more sessions, from several repositories.
@@ -283,13 +284,15 @@ not fully blind. It would take more sessions, from several repositories.
 - A session started in a git worktree was reported as that temporary folder
   ([011](../../changes/011-worktrees/proposal.md)).
 
-- **From the last try** ([020](../../changes/020-say-what-was-left-out/proposal.md)): in the draft that could not be used, the check took
-  the record that was asked about for another one of nearly the same name, and said it had found no separate one. There is
-  one. The search was to blame: of 1,924 matches it gave the first 60 by file name, 47 of them from two files, and did not say
-  where the others were. The record was never shown. The repositories in the exams have 45 files, so there a search is hardly
-  ever cut, and neither exam could show this.
+- A search with 1,924 matches gave the first 60 by file name, 47 of them from two files, and did not say where the others
+  were ([020](../../changes/020-say-what-was-left-out/proposal.md)). The repositories in the exams have 45 files, so there a
+  search is hardly ever cut, and neither exam could show this.
 
-There was no secret in the sessions of the last try, so the masking was not tried again.
+**Not mended:** in the draft that could not be used, the check took the record that was asked about for another one of nearly the
+same name, and said it had found no separate one. There is one. We thought the search was to blame, mended it and asked
+again: the same mistake. So that was not the cause, or not all of it.
+
+There was no secret in the sessions of these two tries, so the masking was not tried again.
 
 ## Tests at each merge into main
 

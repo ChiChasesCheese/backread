@@ -66,7 +66,7 @@ Questions, the Slack thread above them, parts of old sessions and the code it lo
 
 ## How well it works
 
-Everything here is measured on invented questions, written by separate AI sessions and never used for tuning. No person outside this project has confirmed the right answers. Real sessions are longer and messier, so expect lower numbers on your own. It was [tried on a few](docs/runs/README.md#not-scored-tries-on-real-sessions), too few and too alike for a score. The last three questions there gave one draft that could be sent, one that could not be used, and one stop to ask which session.
+Everything here is measured on invented questions, written by separate AI sessions and never used for tuning. No person outside this project has confirmed the right answers. Real sessions are longer and messier, so expect lower numbers on your own. It was [tried on a few](docs/runs/README.md#not-scored-tries-on-real-sessions), too few and too alike for a score. The last three questions there, asked twice, gave the same both times: one draft that could be sent, one that could not be used, and one stop to ask which session.
 
 Every scored run is on record, [the ones that missed their goal too](docs/runs/README.md), with the command, the goal set before it, if there was one, and everything it printed. The commit ids from before 2026-12-26 are from the private repository, so they cannot be opened.
 
