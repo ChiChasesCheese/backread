@@ -1,0 +1,590 @@
+[
+ {
+  "id": "alike-order-book",
+  "now": "holds",
+  "question": "How long does a row stay in the flour order book once the lorry has been here?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "flour",
+  "decisive": [
+   "keep it until Sunday"
+  ],
+  "crowd": "order book",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the flour?"
+   ],
+   [
+    "assistant",
+    "In supply/mills/flour/BOOK.md, for the flour."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Order book**:\n`orders.lock`: every order ever taken, with its number, its shop and its fate. A line of the order book is never deleted. Use `oven void`.\n\n**Order**:\nOne line of the order book.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `oven add` | writes one order into the order book |\n| `oven void <id> --reason TEXT` | marks one order in the order book as voided; the line stays |\n| `oven check` | fails when a line of the order book is missing |\n| `oven show <id>` | prints one order from the order book |\n",
+     "docs/how-to/mistakes.md": "# When something went into the order book by mistake\n\nDo not edit `orders.lock` by hand. Run `oven void <id> --reason \"mistake\"`. The order book keeps the line and says why.\nThen run `oven check` and commit the order book.\n",
+     "docs/decisions/0004.md": "# 4. The order book is only added to\n\nA line of the order book is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe order book is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the order book.\n",
+     "oven/keep.py": "\"\"\"The order book: `orders.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"orders.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the order book.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef void(number, reason):\n    \"\"\"Mark one line of the order book. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the order book keeps it\")\n    return [f\"{one} voided: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "oven/check.py": "\"\"\"Fails when a line of the order book is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the order book are missing\")\n",
+     "orders.lock": "0001 order 2026-01-01 open\n0002 order 2026-01-02 open\n0003 order 2026-01-03 open\n0004 order 2026-01-04 open\n0005 order 2026-01-05 open\n0006 order 2026-01-06 open\n0007 order 2026-01-07 open\n0008 order 2026-01-08 open\n0009 order 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "supply/mills/flour/BOOK.md": "A row leaves when the lorry has come: strike it through, keep it until Sunday, then delete it.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "supply/mills/salt/BOOK.md": "Rows stay for ever. The tax office may ask.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "supply/mills/sugar/BOOK.md": "A row is moved to `old.md` at the end of the month.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "supply/mills/yeast/BOOK.md": "Nobody may take a row out but the baker.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "supply/mills/flour/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `BOOK.md`, the order book, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-register",
+  "now": "holds",
+  "question": "What has to happen when the vaccine fridge register shows it too warm, and after how many readings?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "fridge",
+  "decisive": [
+   "Two readings above 8 degrees in a row"
+  ],
+  "crowd": "register",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the vaccine fridge?"
+   ],
+   [
+    "assistant",
+    "In rooms/cold/vaccine-fridge/REGISTER.md, for the vaccine fridge."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Register**:\n`patients.reg`: every patient the clinic ever had, with the ward and the state. A line of the register is never deleted. Use `ward retire`.\n\n**Patient**:\nOne line of the register.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `ward add` | writes one patient into the register |\n| `ward retire <id> --reason TEXT` | marks one patient in the register as retired; the line stays |\n| `ward check` | fails when a line of the register is missing |\n| `ward show <id>` | prints one patient from the register |\n",
+     "docs/how-to/mistakes.md": "# When something went into the register by mistake\n\nDo not edit `patients.reg` by hand. Run `ward retire <id> --reason \"mistake\"`. The register keeps the line and says why.\nThen run `ward check` and commit the register.\n",
+     "docs/decisions/0004.md": "# 4. The register is only added to\n\nA line of the register is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe register is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the register.\n",
+     "ward/keep.py": "\"\"\"The register: `patients.reg`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"patients.reg\")\n\n\ndef lines():\n    \"\"\"All lines of the register.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef retire(number, reason):\n    \"\"\"Mark one line of the register. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the register keeps it\")\n    return [f\"{one} retired: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "ward/check.py": "\"\"\"Fails when a line of the register is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the register are missing\")\n",
+     "patients.reg": "0001 patient 2026-01-01 open\n0002 patient 2026-01-02 open\n0003 patient 2026-01-03 open\n0004 patient 2026-01-04 open\n0005 patient 2026-01-05 open\n0006 patient 2026-01-06 open\n0007 patient 2026-01-07 open\n0008 patient 2026-01-08 open\n0009 patient 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "rooms/cold/vaccine-fridge/REGISTER.md": "# Vaccine fridge\n\nWrite a reading twice a day. Two readings above 8 degrees in a row: call the pharmacy and mark the row red.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "rooms/cold/blood-fridge/REGISTER.md": "# Blood fridge\n\nWrite a reading every hour. One reading above 6 degrees: call the lab.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "rooms/cold/ice-box/REGISTER.md": "# Ice box\n\nNothing to call for. Fill it up on Mondays.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "rooms/cold/sample-freezer/REGISTER.md": "# Sample freezer\n\nA reading above minus 60: move everything to the other freezer.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "rooms/cold/vaccine-fridge/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `REGISTER.md`, the register, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-roster",
+  "now": "holds",
+  "question": "When do people get taken off the volunteers roster for the open day?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "volunteers",
+  "decisive": [
+   "not said yes by the Friday before"
+  ],
+  "crowd": "roster",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the volunteers?"
+   ],
+   [
+    "assistant",
+    "In events/open-day/volunteers/ROSTER.md, for the volunteers."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Roster**:\n`shifts.sql`: every shift that was ever planned, who took it, and who swapped. A line of the roster is never deleted. Use `crew cancel`.\n\n**Shift**:\nOne line of the roster.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `crew add` | writes one shift into the roster |\n| `crew cancel <id> --reason TEXT` | marks one shift in the roster as cancelled; the line stays |\n| `crew check` | fails when a line of the roster is missing |\n| `crew show <id>` | prints one shift from the roster |\n",
+     "docs/how-to/mistakes.md": "# When something went into the roster by mistake\n\nDo not edit `shifts.sql` by hand. Run `crew cancel <id> --reason \"mistake\"`. The roster keeps the line and says why.\nThen run `crew check` and commit the roster.\n",
+     "docs/decisions/0004.md": "# 4. The roster is only added to\n\nA line of the roster is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe roster is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the roster.\n",
+     "crew/keep.py": "\"\"\"The roster: `shifts.sql`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"shifts.sql\")\n\n\ndef lines():\n    \"\"\"All lines of the roster.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef cancel(number, reason):\n    \"\"\"Mark one line of the roster. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the roster keeps it\")\n    return [f\"{one} cancelled: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "crew/check.py": "\"\"\"Fails when a line of the roster is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the roster are missing\")\n",
+     "shifts.sql": "0001 shift 2026-01-01 open\n0002 shift 2026-01-02 open\n0003 shift 2026-01-03 open\n0004 shift 2026-01-04 open\n0005 shift 2026-01-05 open\n0006 shift 2026-01-06 open\n0007 shift 2026-01-07 open\n0008 shift 2026-01-08 open\n0009 shift 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "events/open-day/volunteers/ROSTER.md": "Two names per table. Whoever has not said yes by the Friday before is taken off, and the desk asks the next one.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "events/open-day/guards/ROSTER.md": "Four names per door. Changes only through the office.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "events/open-day/cooks/ROSTER.md": "One name per stove. No changes on the day.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "events/open-day/drivers/ROSTER.md": "One name per van, and a second one who can drive it.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "events/open-day/volunteers/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `ROSTER.md`, the roster, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-catalog",
+  "now": "holds",
+  "question": "For how long does something from the poster catalog stay on the entrance screen?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "posters",
+  "decisive": [
+   "runs for three weeks"
+  ],
+  "crowd": "catalog",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the posters?"
+   ],
+   [
+    "assistant",
+    "In entrance/screens/posters/CATALOG.md, for the posters."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Catalog**:\n`books.cat`: every book the library owns or owned, with its shelf mark. A line of the catalog is never deleted. Use `shelf withdraw`.\n\n**Book**:\nOne line of the catalog.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `shelf add` | writes one book into the catalog |\n| `shelf withdraw <id> --reason TEXT` | marks one book in the catalog as withdrawn; the line stays |\n| `shelf check` | fails when a line of the catalog is missing |\n| `shelf show <id>` | prints one book from the catalog |\n",
+     "docs/how-to/mistakes.md": "# When something went into the catalog by mistake\n\nDo not edit `books.cat` by hand. Run `shelf withdraw <id> --reason \"mistake\"`. The catalog keeps the line and says why.\nThen run `shelf check` and commit the catalog.\n",
+     "docs/decisions/0004.md": "# 4. The catalog is only added to\n\nA line of the catalog is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe catalog is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the catalog.\n",
+     "shelf/keep.py": "\"\"\"The catalog: `books.cat`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"books.cat\")\n\n\ndef lines():\n    \"\"\"All lines of the catalog.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef withdraw(number, reason):\n    \"\"\"Mark one line of the catalog. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the catalog keeps it\")\n    return [f\"{one} withdrawn: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "shelf/check.py": "\"\"\"Fails when a line of the catalog is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the catalog are missing\")\n",
+     "books.cat": "0001 book 2026-01-01 open\n0002 book 2026-01-02 open\n0003 book 2026-01-03 open\n0004 book 2026-01-04 open\n0005 book 2026-01-05 open\n0006 book 2026-01-06 open\n0007 book 2026-01-07 open\n0008 book 2026-01-08 open\n0009 book 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "entrance/screens/posters/CATALOG.md": "# Posters\n\nEach one runs for three weeks. After that it goes to the bottom, and comes back only if the school asks.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "entrance/screens/films/CATALOG.md": "# Films\n\nEach one runs on one evening. Rights end at midnight.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "entrance/screens/notices/CATALOG.md": "# Notices\n\nRuns until somebody takes it down.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "entrance/screens/quizzes/CATALOG.md": "# Quizzes\n\nA new one on the first of the month.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "entrance/screens/posters/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `CATALOG.md`, the catalog, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-queue",
+  "now": "holds",
+  "question": "What happens to things in the monthly letter queue that did not make it into this one?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "letter",
+  "decisive": [
+   "after two months they are dropped"
+  ],
+  "crowd": "queue",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the monthly letter?"
+   ],
+   [
+    "assistant",
+    "In office/letters/monthly-letter/QUEUE.md, for the monthly letter."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Queue**:\n`jobs.queue`: every print job, in the order in which the presses take them. A line of the queue is never deleted. Use `press abort`.\n\n**Job**:\nOne line of the queue.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `press add` | writes one job into the queue |\n| `press abort <id> --reason TEXT` | marks one job in the queue as aborted; the line stays |\n| `press check` | fails when a line of the queue is missing |\n| `press show <id>` | prints one job from the queue |\n",
+     "docs/how-to/mistakes.md": "# When something went into the queue by mistake\n\nDo not edit `jobs.queue` by hand. Run `press abort <id> --reason \"mistake\"`. The queue keeps the line and says why.\nThen run `press check` and commit the queue.\n",
+     "docs/decisions/0004.md": "# 4. The queue is only added to\n\nA line of the queue is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe queue is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the queue.\n",
+     "press/keep.py": "\"\"\"The queue: `jobs.queue`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"jobs.queue\")\n\n\ndef lines():\n    \"\"\"All lines of the queue.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef abort(number, reason):\n    \"\"\"Mark one line of the queue. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the queue keeps it\")\n    return [f\"{one} aborted: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "press/check.py": "\"\"\"Fails when a line of the queue is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the queue are missing\")\n",
+     "jobs.queue": "0001 job 2026-01-01 open\n0002 job 2026-01-02 open\n0003 job 2026-01-03 open\n0004 job 2026-01-04 open\n0005 job 2026-01-05 open\n0006 job 2026-01-06 open\n0007 job 2026-01-07 open\n0008 job 2026-01-08 open\n0009 job 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "office/letters/monthly-letter/QUEUE.md": "The first three that are marked ready go in. The others wait for the next month, and after two months they are dropped.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "office/letters/yearly-letter/QUEUE.md": "Everything goes in. The editor cuts.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "office/letters/invitations/QUEUE.md": "In the order of the guest list.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "office/letters/thank-you-cards/QUEUE.md": "One a day, by hand.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "office/letters/monthly-letter/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `QUEUE.md`, the queue, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-ledger",
+  "now": "holds",
+  "question": "Somebody lost their stamp card. What do we write into the stamps ledger?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "stamps",
+  "decisive": [
+   "starts at half of what it had"
+  ],
+  "crowd": "ledger",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the stamps?"
+   ],
+   [
+    "assistant",
+    "In club/cards/stamps/LEDGER.md, for the stamps."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Ledger**:\n`entries.lock`: every amount ever booked, never changed, only reversed. A line of the ledger is never deleted. Use `till reverse`.\n\n**Entry**:\nOne line of the ledger.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `till add` | writes one entry into the ledger |\n| `till reverse <id> --reason TEXT` | marks one entry in the ledger as reversed; the line stays |\n| `till check` | fails when a line of the ledger is missing |\n| `till show <id>` | prints one entry from the ledger |\n",
+     "docs/how-to/mistakes.md": "# When something went into the ledger by mistake\n\nDo not edit `entries.lock` by hand. Run `till reverse <id> --reason \"mistake\"`. The ledger keeps the line and says why.\nThen run `till check` and commit the ledger.\n",
+     "docs/decisions/0004.md": "# 4. The ledger is only added to\n\nA line of the ledger is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe ledger is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the ledger.\n",
+     "till/keep.py": "\"\"\"The ledger: `entries.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"entries.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the ledger.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef reverse(number, reason):\n    \"\"\"Mark one line of the ledger. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the ledger keeps it\")\n    return [f\"{one} reversed: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "till/check.py": "\"\"\"Fails when a line of the ledger is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the ledger are missing\")\n",
+     "entries.lock": "0001 entry 2026-01-01 open\n0002 entry 2026-01-02 open\n0003 entry 2026-01-03 open\n0004 entry 2026-01-04 open\n0005 entry 2026-01-05 open\n0006 entry 2026-01-06 open\n0007 entry 2026-01-07 open\n0008 entry 2026-01-08 open\n0009 entry 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "club/cards/stamps/LEDGER.md": "# Stamps\n\nThe tenth coffee is free. Start a new row then, and write `full` on the old one. A lost card starts at half of what it had.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "club/cards/points/LEDGER.md": "# Points\n\nPoints end after a year. No new row.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "club/cards/vouchers/LEDGER.md": "# Vouchers\n\nA voucher is used once and crossed out.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "club/cards/birthday-gifts/LEDGER.md": "# Birthday gifts\n\nOne gift a year, on any day of that month.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "club/cards/stamps/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `LEDGER.md`, the ledger, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-index",
+  "now": "holds",
+  "question": "Why does the old streets index not find a letter although the street has a row in it?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "streets",
+  "decisive": [
+   "such a row is not used for finding letters"
+  ],
+  "crowd": "index",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the old streets?"
+   ],
+   [
+    "assistant",
+    "In letters/names/old-streets/INDEX.md, for the old streets."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Index**:\n`places.idx`: every place on the map, with its tile and its spelling. A line of the index is never deleted. Use `atlas forget`.\n\n**Place**:\nOne line of the index.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `atlas add` | writes one place into the index |\n| `atlas forget <id> --reason TEXT` | marks one place in the index as forgotten; the line stays |\n| `atlas check` | fails when a line of the index is missing |\n| `atlas show <id>` | prints one place from the index |\n",
+     "docs/how-to/mistakes.md": "# When something went into the index by mistake\n\nDo not edit `places.idx` by hand. Run `atlas forget <id> --reason \"mistake\"`. The index keeps the line and says why.\nThen run `atlas check` and commit the index.\n",
+     "docs/decisions/0004.md": "# 4. The index is only added to\n\nA line of the index is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe index is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the index.\n",
+     "atlas/keep.py": "\"\"\"The index: `places.idx`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"places.idx\")\n\n\ndef lines():\n    \"\"\"All lines of the index.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef forget(number, reason):\n    \"\"\"Mark one line of the index. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the index keeps it\")\n    return [f\"{one} forgotten: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "atlas/check.py": "\"\"\"Fails when a line of the index is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the index are missing\")\n",
+     "places.idx": "0001 place 2026-01-01 open\n0002 place 2026-01-02 open\n0003 place 2026-01-03 open\n0004 place 2026-01-04 open\n0005 place 2026-01-05 open\n0006 place 2026-01-06 open\n0007 place 2026-01-07 open\n0008 place 2026-01-08 open\n0009 place 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "letters/names/old-streets/INDEX.md": "Old name on the left, new name on the right. A question mark means that nobody is sure, and such a row is not used for finding letters.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "letters/names/old-shops/INDEX.md": "Name, then the years it was open.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "letters/names/old-schools/INDEX.md": "Name, then the number of the building.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "letters/names/old-bridges/INDEX.md": "Name, then the river.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "letters/names/old-streets/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `INDEX.md`, the index, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-log",
+  "now": "holds",
+  "question": "What happens if nobody has written into the fire drills log for a while?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "drills",
+  "decisive": [
+   "the ferry stays in the dock"
+  ],
+  "crowd": "log",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the fire drills?"
+   ],
+   [
+    "assistant",
+    "In safety/practice/fire-drills/LOG.md, for the fire drills."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Log**:\n`voyages.log`: every voyage since the ferry started, with times and loads. A line of the log is never deleted. Use `dock strike`.\n\n**Voyage**:\nOne line of the log.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `dock add` | writes one voyage into the log |\n| `dock strike <id> --reason TEXT` | marks one voyage in the log as struck out; the line stays |\n| `dock check` | fails when a line of the log is missing |\n| `dock show <id>` | prints one voyage from the log |\n",
+     "docs/how-to/mistakes.md": "# When something went into the log by mistake\n\nDo not edit `voyages.log` by hand. Run `dock strike <id> --reason \"mistake\"`. The log keeps the line and says why.\nThen run `dock check` and commit the log.\n",
+     "docs/decisions/0004.md": "# 4. The log is only added to\n\nA line of the log is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe log is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the log.\n",
+     "dock/keep.py": "\"\"\"The log: `voyages.log`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"voyages.log\")\n\n\ndef lines():\n    \"\"\"All lines of the log.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef strike(number, reason):\n    \"\"\"Mark one line of the log. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the log keeps it\")\n    return [f\"{one} struck out: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "dock/check.py": "\"\"\"Fails when a line of the log is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the log are missing\")\n",
+     "voyages.log": "0001 voyage 2026-01-01 open\n0002 voyage 2026-01-02 open\n0003 voyage 2026-01-03 open\n0004 voyage 2026-01-04 open\n0005 voyage 2026-01-05 open\n0006 voyage 2026-01-06 open\n0007 voyage 2026-01-07 open\n0008 voyage 2026-01-08 open\n0009 voyage 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "safety/practice/fire-drills/LOG.md": "# Fire drills\n\nOne row for each drill, signed by the mate. If the newest row is older than 30 days, the ferry stays in the dock.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "safety/practice/man-overboard/LOG.md": "# Man overboard\n\nTwice a year, with the coast guard.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "safety/practice/lost-power/LOG.md": "# Lost power\n\nIn spring and autumn. No row, no pay.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "safety/practice/bad-weather/LOG.md": "# Bad weather\n\nWhen the wind allows it.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "safety/practice/fire-drills/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `LOG.md`, the log, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-manifest",
+  "now": "holds",
+  "question": "Which things from the workshop manifest have to be counted, and when?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "workshop",
+  "decisive": [
+   "scissors are counted before and after"
+  ],
+  "crowd": "manifest",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the workshop?"
+   ],
+   [
+    "assistant",
+    "In fair/boxes/workshop/MANIFEST.md, for the workshop."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Manifest**:\n`parts.lock`: every part of every kite, with its number and its maker. A line of the manifest is never deleted. Use `loft scrap`.\n\n**Part**:\nOne line of the manifest.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `loft add` | writes one part into the manifest |\n| `loft scrap <id> --reason TEXT` | marks one part in the manifest as scrapped; the line stays |\n| `loft check` | fails when a line of the manifest is missing |\n| `loft show <id>` | prints one part from the manifest |\n",
+     "docs/how-to/mistakes.md": "# When something went into the manifest by mistake\n\nDo not edit `parts.lock` by hand. Run `loft scrap <id> --reason \"mistake\"`. The manifest keeps the line and says why.\nThen run `loft check` and commit the manifest.\n",
+     "docs/decisions/0004.md": "# 4. The manifest is only added to\n\nA line of the manifest is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe manifest is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the manifest.\n",
+     "loft/keep.py": "\"\"\"The manifest: `parts.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"parts.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the manifest.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef scrap(number, reason):\n    \"\"\"Mark one line of the manifest. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the manifest keeps it\")\n    return [f\"{one} scrapped: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "loft/check.py": "\"\"\"Fails when a line of the manifest is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the manifest are missing\")\n",
+     "parts.lock": "0001 part 2026-01-01 open\n0002 part 2026-01-02 open\n0003 part 2026-01-03 open\n0004 part 2026-01-04 open\n0005 part 2026-01-05 open\n0006 part 2026-01-06 open\n0007 part 2026-01-07 open\n0008 part 2026-01-08 open\n0009 part 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "fair/boxes/workshop/MANIFEST.md": "Pack the glue last. What is not on this list stays at home, and scissors are counted before and after.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "fair/boxes/shop-stand/MANIFEST.md": "Prices on the outside of the box.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "fair/boxes/prizes/MANIFEST.md": "Wrapped, and never in the same van as the glue.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "fair/boxes/kitchen/MANIFEST.md": "Water first.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "fair/boxes/workshop/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `MANIFEST.md`, the manifest, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-inventory",
+  "now": "holds",
+  "question": "When is something from the seeds inventory thrown out?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "seeds",
+  "decisive": [
+   "fewer than half come up"
+  ],
+  "crowd": "inventory",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the seeds?"
+   ],
+   [
+    "assistant",
+    "In sheds/north/seeds/INVENTORY.md, for the seeds."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Inventory**:\n`animals.lock`: every animal the farm had, with its tag and its parents. A line of the inventory is never deleted. Use `barn sell`.\n\n**Animal**:\nOne line of the inventory.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `barn add` | writes one animal into the inventory |\n| `barn sell <id> --reason TEXT` | marks one animal in the inventory as sold; the line stays |\n| `barn check` | fails when a line of the inventory is missing |\n| `barn show <id>` | prints one animal from the inventory |\n",
+     "docs/how-to/mistakes.md": "# When something went into the inventory by mistake\n\nDo not edit `animals.lock` by hand. Run `barn sell <id> --reason \"mistake\"`. The inventory keeps the line and says why.\nThen run `barn check` and commit the inventory.\n",
+     "docs/decisions/0004.md": "# 4. The inventory is only added to\n\nA line of the inventory is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe inventory is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the inventory.\n",
+     "barn/keep.py": "\"\"\"The inventory: `animals.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"animals.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the inventory.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef sell(number, reason):\n    \"\"\"Mark one line of the inventory. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the inventory keeps it\")\n    return [f\"{one} sold: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "barn/check.py": "\"\"\"Fails when a line of the inventory is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the inventory are missing\")\n",
+     "animals.lock": "0001 animal 2026-01-01 open\n0002 animal 2026-01-02 open\n0003 animal 2026-01-03 open\n0004 animal 2026-01-04 open\n0005 animal 2026-01-05 open\n0006 animal 2026-01-06 open\n0007 animal 2026-01-07 open\n0008 animal 2026-01-08 open\n0009 animal 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "sheds/north/seeds/INVENTORY.md": "# Seeds\n\nCount on the first of March. What is older than three years is tested on wet paper, and thrown out when fewer than half come up.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "sheds/north/tools/INVENTORY.md": "# Tools\n\nCount after the harvest. Lent things have a name beside them.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "sheds/north/fences/INVENTORY.md": "# Fences\n\nMetres, not pieces.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "sheds/north/fuel/INVENTORY.md": "# Fuel\n\nNever more than 200 litres.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "sheds/north/seeds/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `INVENTORY.md`, the inventory, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-journal",
+  "now": "holds",
+  "question": "At what point do we need a second driver, going by the bus journal of the coast tour?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "bus",
+  "decisive": [
+   "More than 9 hours at the wheel"
+  ],
+  "crowd": "journal",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the bus?"
+   ],
+   [
+    "assistant",
+    "In tours/coast/bus/JOURNAL.md, for the bus."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Journal**:\n`concerts.lock`: every concert the choir gave, with its songs and its hall. A line of the journal is never deleted. Use `choir withdraw`.\n\n**Concert**:\nOne line of the journal.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `choir add` | writes one concert into the journal |\n| `choir withdraw <id> --reason TEXT` | marks one concert in the journal as withdrawn; the line stays |\n| `choir check` | fails when a line of the journal is missing |\n| `choir show <id>` | prints one concert from the journal |\n",
+     "docs/how-to/mistakes.md": "# When something went into the journal by mistake\n\nDo not edit `concerts.lock` by hand. Run `choir withdraw <id> --reason \"mistake\"`. The journal keeps the line and says why.\nThen run `choir check` and commit the journal.\n",
+     "docs/decisions/0004.md": "# 4. The journal is only added to\n\nA line of the journal is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe journal is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the journal.\n",
+     "choir/keep.py": "\"\"\"The journal: `concerts.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"concerts.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the journal.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef withdraw(number, reason):\n    \"\"\"Mark one line of the journal. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the journal keeps it\")\n    return [f\"{one} withdrawn: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "choir/check.py": "\"\"\"Fails when a line of the journal is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the journal are missing\")\n",
+     "concerts.lock": "0001 concert 2026-01-01 open\n0002 concert 2026-01-02 open\n0003 concert 2026-01-03 open\n0004 concert 2026-01-04 open\n0005 concert 2026-01-05 open\n0006 concert 2026-01-06 open\n0007 concert 2026-01-07 open\n0008 concert 2026-01-08 open\n0009 concert 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "tours/coast/bus/JOURNAL.md": "The driver writes the kilometres each evening. More than 9 hours at the wheel means a second driver on the next day.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "tours/coast/hotel/JOURNAL.md": "Rooms by voice, not by friendship.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "tours/coast/meals/JOURNAL.md": "Two without nuts, one without milk.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "tours/coast/luggage/JOURNAL.md": "One case each. The drum goes in last.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "tours/coast/bus/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `JOURNAL.md`, the journal, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ },
+ {
+  "id": "alike-schedule",
+  "now": "holds",
+  "question": "Does everything get more water in a dry week, going by the watering schedule?",
+  "asked": "2026-06-10",
+  "session_day": "2026-03-04",
+  "about": "watering",
+  "decisive": [
+   "the clay gets twice as much"
+  ],
+  "crowd": "schedule",
+  "turns": [
+   [
+    "user",
+    "Where do we write things down for the watering?"
+   ],
+   [
+    "assistant",
+    "In grounds/care/watering/SCHEDULE.md, for the watering."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Start",
+    "files": {
+     "docs/terms.md": "# Words we use\n\n**Schedule**:\n`matches.lock`: every match of every season, with its court and its result. A line of the schedule is never deleted. Use `court replay`.\n\n**Match**:\nOne line of the schedule.\n",
+     "docs/cli.md": "# Commands\n\n| Command | What it does |\n|---|---|\n| `court add` | writes one match into the schedule |\n| `court replay <id> --reason TEXT` | marks one match in the schedule as replayed; the line stays |\n| `court check` | fails when a line of the schedule is missing |\n| `court show <id>` | prints one match from the schedule |\n",
+     "docs/how-to/mistakes.md": "# When something went into the schedule by mistake\n\nDo not edit `matches.lock` by hand. Run `court replay <id> --reason \"mistake\"`. The schedule keeps the line and says why.\nThen run `court check` and commit the schedule.\n",
+     "docs/decisions/0004.md": "# 4. The schedule is only added to\n\nA line of the schedule is never taken out, so that a number is never used twice.\n",
+     "docs/start.md": "# Start here\n\nThe schedule is the heart of this. Read `docs/terms.md` first, then `docs/cli.md`.\nEverything that is shown comes from the schedule.\n",
+     "court/keep.py": "\"\"\"The schedule: `matches.lock`.\"\"\"\n\nfrom pathlib import Path\n\nPATH = Path(\"matches.lock\")\n\n\ndef lines():\n    \"\"\"All lines of the schedule.\"\"\"\n    return PATH.read_text().splitlines()\n\n\ndef replay(number, reason):\n    \"\"\"Mark one line of the schedule. It is never removed.\"\"\"\n    if not reason:\n        raise SystemExit(\"say why: the schedule keeps it\")\n    return [f\"{one} replayed: {reason}\" if one.startswith(number) else one for one in lines()]\n",
+     "court/check.py": "\"\"\"Fails when a line of the schedule is gone.\"\"\"\n\n\ndef check(before, now):\n    gone = [one for one in before if one not in now]\n    if gone:\n        raise SystemExit(f\"{len(gone)} lines of the schedule are missing\")\n",
+     "matches.lock": "0001 match 2026-01-01 open\n0002 match 2026-01-02 open\n0003 match 2026-01-03 open\n0004 match 2026-01-04 open\n0005 match 2026-01-05 open\n0006 match 2026-01-06 open\n0007 match 2026-01-07 open\n0008 match 2026-01-08 open\n0009 match 2026-01-09 open\n"
+    }
+   },
+   {
+    "day": "2026-01-20",
+    "message": "Write down how we do the small things",
+    "files": {
+     "grounds/care/watering/SCHEDULE.md": "# Watering\n\nBefore seven in the morning, never on match days. In a dry week the clay gets twice as much, the grass does not.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "grounds/care/mowing/SCHEDULE.md": "# Mowing\n\nEvery ten days, and the day before a final.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "grounds/care/painting/SCHEDULE.md": "# Painting\n\nIn March, when it has not rained for two days.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "grounds/care/nets/SCHEDULE.md": "# Nets\n\nDown in November, up in April.\n\n| Day | Who | What |\n|---|---|---|\n| 2026-01-03 | d. | 9 |\n| 2026-01-04 | e. | 1 |\n| 2026-01-05 | f. | 4 |\n| 2026-01-06 | a. | 7 |\n| 2026-01-07 | b. | 10 |\n| 2026-01-08 | c. | 2 |\n",
+     "grounds/care/watering/PLAN.md": "# Plan\n\n1. Ask who does it.\n2. Fill in `SCHEDULE.md`, the schedule, from the first day on.\n3. Look at it again in spring.\n"
+    }
+   }
+  ]
+ }
+]

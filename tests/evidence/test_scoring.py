@@ -9,7 +9,7 @@ import pytest
 
 from backread.check import Claim, ClaimNow, Evidence, Finding, Now
 from backread.cli import main
-from backread.evalcheck import CANARIES, attack, build, grade, load, problems, run, summary
+from backread.evalcheck import CANARIES, CROWD, attack, build, grade, load, problems, run, summary
 from backread.investigate import Report, Start
 from backread.sessions import read_session
 
@@ -63,6 +63,34 @@ def test_a_bad_question_is_found(tmp_path):
     assert not problems(INDEX, tmp_path / "good")
     bad = replace(INDEX, now=Now.HOLDS, decisive=("CREATE TABLE lorries",), about="submarine")
     assert len(problems(bad, tmp_path / "bad")) == 3
+
+
+@pytest.fixture(scope="module")
+def alike():
+    return load(ROOT / "evals" / "check-tune-alike.json")
+
+
+def test_the_questions_about_names_that_are_alike_are_fair(alike, tmp_path):
+    for case in (alike[0], alike[-1]):
+        assert not problems(case, tmp_path)
+    for case in alike:
+        texts = {name: text for commit in case.commits for name, text in commit["files"].items()}
+        [place] = [name for name, text in texts.items() if case.decisive[0] in text]
+        assert not any(name.endswith(place.rpartition("/")[2]) and case.crowd in text for name, text in texts.items())
+        assert sum(name.endswith("/" + place.rpartition("/")[2]) for name in texts) == 4  # three of its kind beside it
+
+
+def test_a_crowd_of_files_uses_the_same_word(alike, tmp_path):
+    repo, _ = build(alike[0], tmp_path)
+    notes = [path.read_text() for path in (repo / "notes").rglob("*.md")]
+    assert len(notes) == CROWD and all(alike[0].crowd in text for text in notes)
+    assert not any("flour" in text for text in notes)
+
+
+def test_only_a_fresh_start_needs_no_note(play):
+    play.will(("read_file", {"path": "db/schema.sql"}), claims=[])
+    assert len(run([INDEX], [Start.FRESH], play.claude, jobs=1)) == 1
+    assert len(play.runs) == 1
 
 
 def test_a_whole_run_through_the_stand_in(play):

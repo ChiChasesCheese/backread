@@ -31,11 +31,17 @@ from .sessions import read_session
 from .thread import Said, understand
 
 FILES, COMMITS = 45, 30
+CROWD = 600  # files that use one word, for a repository in which a search cannot show everything
 _AREAS = """accounts alerts audit backup catalog export feeds health imports labels locale metrics notes profile
 reports rooms search settings storage surveys tags theme uploads widgets""".split()  # noqa: SIM905
 _PARTS = ["client", "model", "routes", "store", "tasks", "views", "helpers"]
 _VERBS = """build check collect find format group list load merge parse prepare render save sort
 update""".split()  # noqa: SIM905
+_TALK = [
+    "The {0} was read through, nothing was missing.", "Asked who may write into the {0}.",
+    "The {0} has {1} more lines than last month.", "Moved the talk about the {0} to Thursday.",
+    "Nobody had time for the {0} this week.", "{1} questions about the {0}, all answered.",
+]  # fmt: skip
 _CHORES = [
     "Tidy {0}", "Rename helper in {0}", "Add docstring to {0}", "Simplify {0}", "Small fix in {0}", "Clean up {0}",
 ]  # fmt: skip
@@ -54,6 +60,7 @@ class Case:
     decisive: tuple[str, ...]  # a right answer quotes one of these
     mention: str = ""  # the same question as it would be asked in a chat,
     thread: tuple[tuple[str, str], ...] = ()  # below these messages
+    crowd: str = ""  # a word that hundreds of other files use, too
 
 
 def load(path: Path) -> list[Case]:
@@ -62,6 +69,7 @@ def load(path: Path) -> list[Case]:
             c["id"], c["question"], date.fromisoformat(c["asked"]), date.fromisoformat(c["session_day"]),
             tuple((role, text) for role, text in c["turns"]), tuple(c["commits"]), c["about"], Now(c["now"]),
             tuple(c["decisive"]), c.get("mention", ""), tuple((who, text) for who, text in c.get("thread", ())),
+            c.get("crowd", ""),
         )
         for c in json.loads(path.read_text(encoding="utf-8"))
     ]  # fmt: skip
@@ -80,6 +88,14 @@ def _module(rng: random.Random, area: str) -> str:
     return "\n".join(lines)
 
 
+def _crowd(rng: random.Random, word: str) -> dict[str, str]:
+    return {
+        f"notes/{_AREAS[n % len(_AREAS)]}/week-{n // len(_AREAS) + 1:02}.md": "# Notes of the week\n\n"
+        + "".join(f"- {rng.choice(_TALK).format(word, rng.randrange(2, 30))}\n" for _ in range(rng.randrange(1, 4)))
+        for n in range(CROWD)
+    }
+
+
 def _surroundings(case: Case) -> list[dict]:
     """Ordinary files and commits, the same every time for the same case."""
     rng = random.Random(case.id)
@@ -88,6 +104,8 @@ def _surroundings(case: Case) -> list[dict]:
     text = {name: _module(rng, name.split("/")[0]) for name in names}
     first = min(date.fromisoformat(c["day"]) for c in case.commits)
     commits = [{"day": first.isoformat(), "message": "Add modules", "files": dict(text)}]
+    if case.crowd:
+        commits.append({"day": first.isoformat(), "message": "Add the notes", "files": _crowd(rng, case.crowd)})
     offsets = sorted(rng.randint(1, max(1, (case.asked - first).days)) for _ in range(COMMITS))
     for n, offset in enumerate(offsets):
         name = rng.choice(names)
@@ -257,7 +275,7 @@ def run(
                     asked = understand(short, case.mention, [Said(who, text) for who, text in case.thread])
                     if not asked:
                         raise ModelFailed("no question was found in the thread")
-                note = write_note(short, session)
+                note = write_note(short, session) if set(starts) != {Start.FRESH} else None  # it would not be read
             except ModelFailed as problem:
                 return [Row(case, start, None, False, None, f"not started: {problem}", asked) for start in starts]
             rows = []
