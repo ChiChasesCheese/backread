@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from backread import places as where
 from backread import probes
 from backread.draft import gone
 from backread.probes import MAX_FOLDERS, MAX_LINES, MAX_MATCHES, Refused, run
@@ -53,7 +57,7 @@ def test_EV_10_what_is_left_is_told_by_folder(shop):
     }  # fmt: skip
     assert f"\n… {204 - MAX_MATCHES} more matches not shown. All 204 are in:\ncards/0/: 50 in 50 files\n" in said
     assert "\nzz.txt: 1 in 1 file\n" in said
-    assert said.endswith("\nGive a folder as glob to see more of what is in it.")
+    assert said.endswith("\nTo see more, search for more words, or give one of these as glob.")
     # And that works.
     assert rows(search(shop, glob="tools/ledger/")) == [
         ("tools/ledger/a.py", 1), ("tools/ledger/a.py", 2), ("tools/ledger/b.py", 1),
@@ -136,13 +140,56 @@ def test_EV_10_a_long_answer_loses_rows_and_not_where_the_rest_is(shop, monkeypa
     monkeypatch.setattr(probes, "MAX_CHARS", 2_000)
     shop.commit("start", **{f"{'ab'[n % 2]}/{n}.md": f"word {'x' * 280}\n" for n in range(80)})
     said = search(shop)
-    assert len(said) <= 2_000 + 100
-    assert "cut here" in said and places(said) == {"a/": (40, 40), "b/": (40, 40)}
-    assert 0 < len(rows(said)) <= 7
-    assert said.index("cut here") < said.index("All 80 are in:")
-    monkeypatch.setattr(probes, "MAX_CHARS", 10)
+    shown = rows(said)
+    assert 1_600 < len(said) <= 2_000 and len(shown) == 6
+    assert {name[0] for name, _ in shown} == {"a", "b"} and places(said) == {"a/": (40, 40), "b/": (40, 40)}
+    assert "\n… 74 more matches not shown. All 80 are in:\n" in said and "cut here" not in said
+    monkeypatch.setattr(probes, "MAX_CHARS", 30)  # not even room for where the rest is
+    assert search(shop) == "\n… 80 more matches not shown. \n… cut here; ask for a smaller part"
+
+
+def test_EV_10_the_last_row_that_just_fits(shop, monkeypatch):
+    shop.commit("start", **{f"a/{n:02}.md": "word\n" for n in range(MAX_MATCHES + 1)})
+    whole = search(shop)
+    monkeypatch.setattr(probes, "MAX_CHARS", len(whole) + 1)  # there has to be room for "61 more", not only "1 more"
+    assert search(shop) == whole
+    monkeypatch.setattr(probes, "MAX_CHARS", len(whole))
+    assert rows(search(shop)) == rows(whole)[:-1]
+
+
+def test_EV_10_big_files_do_not_hold_it_up(shop, monkeypatch):
+    monkeypatch.setattr(probes, "MAX_READ", 1_000)
+    big = {f"big/{n}.md": f"word\n{'x' * 390}\nword\n" for n in range(9)}
+    shop.commit("start", **big, **{f"small/{n:02}.md": "word\n" for n in range(MAX_MATCHES)})
     said = search(shop)
-    assert not rows(said) and places(said) == {"a/": (40, 40), "b/": (40, 40)}
+    assert places(said) == {"big/": (18, 9), "small/": (60, 60)}
+    # big/0, small/00, big/1, small/01, big/2: then it has read enough. What it has read it goes on to use.
+    assert rows(said) == [("big/0.md", 1), ("big/0.md", 3), ("big/1.md", 1), ("big/1.md", 3), ("big/2.md", 1),
+                          ("big/2.md", 3), ("small/00.md", 1), ("small/01.md", 1)]  # fmt: skip
+    assert "… 70 more matches not shown. All 78" in said
+
+
+def test_EV_10_a_name_that_cannot_be_asked_for(shop):
+    (shop.root / "z").mkdir()
+    Path(os.fsencode(shop.root / "z" / "caf").decode() + "\udce9.md").write_text("word\n")  # not UTF-8
+    (shop.root / "z\nq.py:7| x = 1").write_text("word\n")  # as if it were two rows
+    shop.git("add", "-A")
+    shop.commit("odd", **{"a.md": "word\n"})
+    odd = ["a.md:1| word", "z\\nq.py:7| x = 1:1| word", "z/caf\ufffd.md:1| [redacted]"]
+    assert search(shop).split("\n") == odd
+    shop.commit("more", **{f"d/{n}.md": "word\n" for n in range(70)})
+    said = search(shop)
+    assert set(odd) <= set(said.split("\n"))
+    assert "\nz\\nq.py:7| x = 1: 1 in 1 file\n" in said
+
+
+def test_EV_10_each_folder_is_looked_at_once(monkeypatch):
+    seen, apart = [], where._apart
+    monkeypatch.setattr(where, "_apart", lambda folder, files: seen.append(folder) or apart(folder, files))
+    wide = [f"wide/{n}/x" for n in range(500)]
+    nested = [f"deep{n}/b/c/x" for n in range(30)]
+    found = where.places([*wide, *nested], 40)
+    assert len(found) == 31 and len(seen) == len(set(seen)) == 62  # the top, `wide`, and two in each of the 30
 
 
 def test_EV_10_only_the_files_that_are_shown_are_read(shop, monkeypatch):
@@ -151,6 +198,10 @@ def test_EV_10_only_the_files_that_are_shown_are_read(shop, monkeypatch):
     monkeypatch.setattr(probes, "_blob", lambda repo, path: read.append(path) or blob(repo, path))
     search(shop)
     assert len(read) == MAX_MATCHES
+    read.clear()
+    shop.commit("twice", **{f"b/{n}.md": "word\nword\nword\n" for n in range(25)})
+    search(shop, glob="b/")
+    assert len(read) == 25  # once each, though more than one line of it is given
 
 
 def test_EV_11_a_history_that_goes_on_says_so(shop):
@@ -181,8 +232,9 @@ def test_EV_12_a_big_folder_in_parts(shop):
     said = run(repo, "read_file", {"path": "many", "first": 401, "last": 402}).split("\n")
     assert said == ["a folder:", "0400.md", "0401.md", "… names 403 to 1000 not shown"]
     assert run(repo, "read_file", {"path": "many", "first": 1000}).split("\n") == ["a folder:", "0999.md"]
-    with pytest.raises(Refused, match=r"^the folder has 1000 names$"):
-        run(repo, "read_file", {"path": "many", "first": 1001})
+    for wrong in ({"first": 1001}, {"last": -1}, {"last": 0}, {"first": 5, "last": 4}):
+        with pytest.raises(Refused, match=r"^the folder has 1000 names$"):
+            run(repo, "read_file", {"path": "many", **wrong})
 
 
 def test_EV_12_the_rest_of_a_long_file_without_saying_where_it_ends(shop):
@@ -214,8 +266,41 @@ def test_EV_10_a_draft_stays_good_when_only_the_list_has_changed(shop):
     shop.commit("more", **{f"src/{n:02}b.md": "word\n" for n in range(MAX_MATCHES)})
     assert "that counts" not in search(shop)
     assert gone(draft) == []
+    # Nor when it now comes late in its own file.
+    late = "word\n" * MAX_MATCHES + "# the word that counts\n"
+    shop.commit("before it", **{"src/z.py": late})
+    assert gone(draft) == []
     shop.commit("drop it", **{"src/z.py": "# nothing\n"})
     assert gone(draft) == ["src/z.py:1"]
+
+
+def test_EV_10_two_lines_have_to_be_there_both(shop):
+    shop.commit("start", **{"z.py": "first word here\nx\nsecond word here\n"})
+    draft = rests_on(shop, "z.py:1| first word here\nz.py:3| second word here", "z.py:1")
+    shop.commit("more", **{f"{n}.md": "word\n" for n in range(MAX_MATCHES)})
+    assert gone(draft) == []
+    shop.commit("half", **{"z.py": "first word here\n"})
+    assert gone(draft) == ["z.py:1"]
+
+
+def test_EV_10_lines_that_were_read_together_have_to_stay_together(shop):
+    shop.commit("start", a_py="if old:\n    return the_price\n")
+    draft = rests_on(shop, "if old:\n    return the_price", "a.py:1")
+    [source] = draft.evidence
+    draft = replace(draft, evidence=(replace(source, probe="read_file", args={"path": "a.py"}),))
+    shop.commit("something else", b_py="y = 1\n")
+    assert gone(draft) == []
+    shop.commit("in between", a_py="if old:\n    return 0\nif new:\n    return the_price\n")
+    assert gone(draft) == ["a.py:1"]
+
+
+def test_EV_10_nothing_found_is_not_there_for_ever(shop):
+    shop.commit("start", a_py="x = 1\n")
+    draft = rests_on(shop, "no matches", "a search for localhost:8080", pattern="localhost:8080")
+    shop.commit("something else", b_py="y = 1\n")
+    assert gone(draft) == []
+    shop.commit("there it is", b_py="url = 'localhost:8080'\n")
+    assert gone(draft) == ["a search for localhost:8080"]
 
 
 def test_EV_10_a_quote_with_no_place_of_its_own_is_looked_for_as_before(shop):

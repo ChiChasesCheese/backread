@@ -23,18 +23,15 @@ class Place:
 def places(files: Iterable[str], most: int) -> list[Place]:
     """At most `most` places that together hold every file once."""
     found = [Place("the top folder", tuple(files), "")]
-    while True:
-        for place in sorted(found, key=lambda p: -len(p.files)):
-            if place.folder is None:
-                continue
-            parts = _apart(place.folder, place.files)
-            if len(parts) > most:  # fits only when it is all there is: else nobody would ever see what is in it
-                parts = _fullest(parts, most, place.name)
-            if len(found) - 1 + len(parts) <= most:
-                found = [p for p in found if p is not place] + parts
-                break
-        else:
-            return sorted(found, key=lambda p: p.name)
+    while closed := [place for place in found if place.folder is not None]:
+        place = max(closed, key=lambda p: len(p.files))
+        parts = _apart(place.folder, place.files)
+        if len(parts) > most:  # fits only when it is all there is: else nobody would ever see what is in it
+            parts = _fullest(parts, most, place.name)
+        if len(found) - 1 + len(parts) > most:  # and never will, since the others only become more
+            parts = [Place(place.name, place.files)]
+        found = [p for p in found if p is not place] + parts
+    return sorted(found, key=lambda p: p.name)
 
 
 def _apart(folder: str, files: tuple[str, ...]) -> list[Place]:
@@ -56,6 +53,6 @@ def _apart(folder: str, files: tuple[str, ...]) -> list[Place]:
 
 
 def _fullest(parts: list[Place], most: int, name: str) -> list[Place]:
-    kept = sorted(parts, key=lambda p: -len(p.files))[: most - 1]
-    rest = tuple(path for part in parts if part not in kept for path in part.files)
-    return [*kept, Place(f"{len(parts) - len(kept)} other places in {name}", rest)]
+    in_order = sorted(parts, key=lambda p: -len(p.files))
+    kept, rest = in_order[: most - 1], in_order[most - 1 :]
+    return [*kept, Place(f"{len(rest)} other places in {name}", tuple(path for part in rest for path in part.files))]

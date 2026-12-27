@@ -10,11 +10,11 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 
-from .check import Evidence, Now, proven
+from .check import Evidence, Now, bare, proven
 from .investigate import Report
 from .ledger import Entry, place
 from .note import escape
-from .probes import Refused, Repo, run
+from .probes import Refused, Repo, run, still_says
 from .store import Draft, Source
 
 Ask = Callable[[str, str, dict], dict]
@@ -170,15 +170,13 @@ def gone(draft: Draft) -> list[str]:
 
 
 def _still_there(repo: Repo, source: Source) -> bool:
-    looks = [source.args]
+    try:
+        output = run(repo, source.probe, source.args)
+    except Refused:
+        output = ""
+    if proven(source.quote, Entry("", source.probe, source.args, repo.commit, datetime.min, output, "", not output)):
+        return True
     path, colon, number = source.place.rpartition(":")
-    if source.probe == "search_code" and colon and number.isdigit():
-        looks.append(source.args | {"glob": path})  # matches elsewhere may have taken its room in a list that is cut
-    for args in looks:
-        try:
-            output = run(repo, source.probe, args)
-        except Refused:
-            output = ""
-        if proven(source.quote, Entry("", source.probe, args, repo.commit, datetime.min, output, "", not output)):
-            return True
-    return False
+    if source.probe != "search_code" or not colon or not number.isdigit():
+        return False
+    return still_says(repo, path, bare(source.quote))  # it may only have lost its place in a list that is cut

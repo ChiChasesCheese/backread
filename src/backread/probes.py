@@ -13,8 +13,8 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterator
+from dataclasses import dataclass, field
 from itertools import zip_longest
 from pathlib import Path, PurePosixPath
 
@@ -26,6 +26,8 @@ MAX_MATCHES = 60
 MAX_FOLDERS = 40
 MAX_COMMITS = 50
 MAX_CHARS = 24_000
+MAX_READ = 6_000_000  # characters of files, for one search; masking them takes a second for every two million
+_HIT = re.compile(r"([^\0]*)\0(\d+)\0[^\n]*\n?")  # name, line number, line; a name may have line breaks
 _HASH = re.compile(r"[0-9a-f]{7,40}")
 _KEY_BODY = re.compile(r"^([+\- ]?)(?=.*[G-Zg-z+/])[A-Za-z0-9+/]{64}$", re.M)  # a key shown without its first line
 # A repository's own git settings can name programs to run. None of them may.
@@ -122,7 +124,7 @@ def read_file(repo: Repo, path: str, first: int = 1, last: int | None = None) ->
         listed = repo.git("ls-tree", "-z", repo.commit if path == "." else f"{repo.commit}:{path}").split("\0")
         names = [f"{n.split(chr(9))[1]}{'/' * (' tree ' in n)}" for n in listed if n]
         first, last = _part(len(names), first, last)
-        if first > max(last, 1):
+        if names and first > last:
             raise Refused(f"the folder has {len(names)} names")
         more = f"\n… names {last + 1} to {len(names)} not shown" if last < len(names) else ""
         return _cut("a folder:\n" + "\n".join(names[first - 1 : last]), more)
@@ -154,49 +156,83 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
     args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", "-e", pattern, repo.commit]
     found = repo.git(*args, "--", *([glob] if glob else []), fine=(0, 1))
     hits: dict[str, list[int]] = {}
-    for row in found.split("\n"):
-        if row.count("\0") >= 2:
-            name, number, _ = row.split("\0", 2)
-            hits.setdefault(name.split(":", 1)[1], []).append(int(number))
+    for name, number in _HIT.findall(found):
+        hits.setdefault(name.split(":", 1)[1], []).append(int(number))
     if not hits:
         return "no matches"  # the pattern is not repeated here: an answer must not contain the model's own words
-    many = sum(map(len, hits.values()))
+    rows = _Rows(repo)
+    if sum(map(len, hits.values())) <= MAX_MATCHES:
+        return _cut("\n".join(rows.row(path, number) for path in hits for number in hits[path]))
     where = places(hits, MAX_FOLDERS)
-    shown = _share(where, hits)
-    rows = []
-    for path in hits:  # in the order in which git found them
-        lines = (_blob(repo, path) or []) if shown[path] else []
-        for number in hits[path][: shown[path]]:
-            text = lines[number - 1].strip() if number <= len(lines) else MASK
-            rows.append(f"{path}:{number}| {text[:300]}")
-    return _cut("\n".join(rows), _left_out(where, hits, shown) if many > MAX_MATCHES else "")
+    given: dict[tuple[str, int], str] = {}
+    room = MAX_CHARS + 1 - len(_left_out(where, hits, {}))  # each row brings a line break, but for the first
+    for path, number in _turns(where, hits):
+        if len(given) == MAX_MATCHES:
+            break
+        if rows.read > MAX_READ and path not in rows.files:
+            continue  # its place is named all the same
+        row = rows.row(path, number)
+        room -= len(row) + 1
+        if room < 0:
+            break
+        given[path, number] = row
+    in_order = [given[path, number] for path in hits for number in hits[path] if (path, number) in given]
+    return _cut("\n".join(in_order) + _left_out(where, hits, given))
 
 
-def _share(where: list[Place], hits: dict[str, list[int]]) -> dict[str, int]:
-    """How many matches of each file are given: first every place has its turn, then every file, then every match.
+@dataclass(slots=True)
+class _Rows:
+    """Lines of files as they are shown. Each file is read once, and secrets are masked over the whole of it."""
+
+    repo: Repo
+    files: dict[str, list[str]] = field(default_factory=dict)
+    read: int = 0
+
+    def row(self, path: str, number: int) -> str:
+        if path not in self.files:
+            try:
+                self.files[path] = _blob(self.repo, path) or []
+            except Refused:  # a name that is not text cannot be asked for
+                self.files[path] = []
+            self.read += sum(map(len, self.files[path]))
+        lines = self.files[path]
+        text = lines[number - 1].strip() if number <= len(lines) else MASK
+        return f"{_one_line(path)}:{number}| {text[:300]}"
+
+
+def _one_line(path: str) -> str:
+    return path.replace("\n", "\\n")  # or a file name could look like a row of its own
+
+
+def _turns(where: list[Place], hits: dict[str, list[int]]) -> Iterator[tuple[str, int]]:
+    """First every place has its turn, then every file, then every match.
 
     Without that, one long file whose name begins with an A takes all the room.
     """
-    turns = [path for nth in zip_longest(*(place.files for place in where)) for path in nth if path]
-    shown = dict.fromkeys(hits, 0)
-    room = MAX_MATCHES
-    while waiting := [path for path in turns if shown[path] < len(hits[path])][:room]:
-        for path in waiting:
-            shown[path] += 1
-        room -= len(waiting)
-    return shown
+    files = [path for nth in zip_longest(*(place.files for place in where)) for path in nth if path]
+    for nth in range(max(map(len, hits.values()))):
+        yield from ((path, hits[path][nth]) for path in files if nth < len(hits[path]))
 
 
-def _left_out(where: list[Place], hits: dict[str, list[int]], shown: dict[str, int]) -> str:
+def _left_out(where: list[Place], hits: dict[str, list[int]], given: Collection[tuple[str, int]]) -> str:
     many = sum(map(len, hits.values()))
-    more = f"\n… {many - MAX_MATCHES} more matches not shown"
-    if all(shown.values()):
+    more = f"\n… {many - len(given)} more matches not shown"
+    if len({path for path, _ in given}) == len(hits):
         return f"{more}, all in the files above"
-    told = [
-        f"{p.name}: {sum(len(hits[path]) for path in p.files)} in {len(p.files)} file{'s' * (len(p.files) > 1)}"
-        for p in where
-    ]
-    return "\n".join([f"{more}. All {many} are in:", *told, "Give a folder as glob to see more of what is in it."])
+    told = [f"{more}. All {many} are in:"]
+    for place in where:
+        inside, files = sum(len(hits[path]) for path in place.files), len(place.files)
+        told.append(f"{_one_line(place.name)}: {inside} in {files} file{'s' * (files > 1)}")
+    return "\n".join([*told, "To see more, search for more words, or give one of these as glob."])
+
+
+def still_says(repo: Repo, path: str, quote: str) -> bool:
+    """Whether every line of the quote is in this file, wherever it stands there now."""
+    try:
+        lines = _blob(repo, path) or []
+    except Refused:
+        return False
+    return all(any(part in line for line in lines) for part in quote.split("\n"))
 
 
 def file_history(repo: Repo, path: str, limit: int = 20) -> str:

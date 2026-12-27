@@ -63,7 +63,7 @@ class Checked:
     guesses: tuple[str, ...]
 
 
-def _bare(text: str) -> str:
+def bare(text: str) -> str:
     """Without the line numbers a probe adds, so several quoted lines still match."""
     return "\n".join(_NUMBER.sub("", line.strip()).strip() for line in text.strip().split("\n"))
 
@@ -71,7 +71,7 @@ def _bare(text: str) -> str:
 def proven(quote: str, entry: Entry | None) -> bool:
     if entry is None or entry.refused or len(re.sub(r"\s", "", quote)) < _SHORTEST:
         return False
-    return _bare(quote) in _bare(entry.output)
+    return bare(quote) in bare(entry.output)
 
 
 def check(

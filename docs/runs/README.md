@@ -329,7 +329,7 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-24 06:58 | 017 what breaks is said in a sentence | 884 | 9 | 0 | all: the file did not load | 80, after the review | 16, two of them code that was not needed |
 | 12-24 16:29 | 018 the whole code, broken place by place | 1,135 | 7 | 0 | those for the faults it found; the others are for code that was there | 7,975, and 202 in SQL | [see below](#018-the-whole-code-broken-place-by-place) |
 | 12-27 09:49 | 019 the look over the list | 1,183 | 7 | 0 | all: the file did not load | 93, 39 of them after the review | 25, six of them code that was not needed |
-| 12-27 10:24 | 020 what is left out is said | 1,205 | 7 | 0 | all: the file did not load | 48 | 11, two of them code that was not needed; one changes nothing that can be seen, and stays |
+| 12-27 11:04 | 020 what is left out is said | 1,212 | 7 | 0 | all: the file did not load | 91, 43 of them after the review | 15, two of them code that was not needed; two change nothing that can be seen, and stay |
 
 The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
 one; on GitHub's machines it does, and there the test counts.
