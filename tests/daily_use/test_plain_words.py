@@ -245,7 +245,7 @@ def test_PW_1_busy_and_not_allowed(tmp_path):
     first.execute("BEGIN EXCLUSIVE")
     with pytest.raises(sqlite3.OperationalError) as busy:
         sqlite3.connect(path, timeout=0).execute("SELECT * FROM a")
-    assert "Another backread is busy" in files.plain(busy.value, tmp_path)
+    assert "Another Backread is busy" in files.plain(busy.value, tmp_path)
     with pytest.raises(sqlite3.OperationalError) as closed:
         sqlite3.connect(tmp_path / "no" / "such.db").execute("SELECT 1")
     assert files.plain(closed.value, tmp_path).startswith(f"I could not read or write in {tmp_path}: ")
@@ -728,7 +728,7 @@ def test_PW_5_running_is_not_connected(install, home, capsys):
     assert status(capsys)[0] == 3
     main(["service", "remove"])
     code, said = status(capsys)
-    assert code == 3 and said == "backread in the background: not installed"
+    assert code == 3 and said == "Backread in the background: not installed"
 
 
 def test_PW_5_since_when_stays_until_it_changes(tmp_path):
@@ -754,7 +754,7 @@ def test_PW_5_only_what_runs_can_be_connected(install, home, monkeypatch, capsys
     service.beat(home)(True)
     keeper = type(service.system(home)[0])
     monkeypatch.setattr(keeper, "state", lambda self: "activating")
-    assert status(capsys) == (3, "backread in the background: activating")
+    assert status(capsys) == (3, "Backread in the background: activating")
 
 
 def test_PW_5_the_running_program_says_it(bot, server, line, home, monkeypatch):

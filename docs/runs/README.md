@@ -3,7 +3,7 @@
 All of them, the ones that missed their goal too. Each has a folder with what was run (`run.json`) and everything it
 printed (`output.txt`). Times are UTC.
 
-backread was built in a private repository and published as one commit. Its older history is not public, so the commit ids
+Backread was built in a private repository and published as one commit. Its older history is not public, so the commit ids
 from before 2026-12-26, on this page and in the reports, cannot be looked up.
 
 Since change 007, `backread eval` and `backread eval-check` make the folder themselves, before the first question, so a
@@ -350,9 +350,9 @@ machines. The pull requests of the first two days were in the private repository
 | 12-27 22:17 | public PR 3 and 4, changes 020 and 021 | 6218985, on main, by GitHub on the same three | 1,346 | 4 | 0 |
 | 12-27 22:20 | the same | 6218985, a fresh copy of main, on Python 3.13 | 1,343 | 7 | 0 |
 
-The one failure is in a test, not in backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
+The one failure is in a test, not in Backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
 hangs up, and counted on the rest not fitting into the pipe. Python 3.14 reads ahead as much as the pipe holds, 64 KB, when
-backread is quicker than the test, and then the rest does fit. With a pause that lets backread be quicker, the old test
+Backread is quicker than the test, and then the rest does fit. With a pause that lets Backread be quicker, the old test
 failed 266 times out of 266 on 3.14 and never on 3.13; the test that reads one byte failed on neither. The run on 3.13
 passed, and the one on 3.12 was stopped because of the failure; now each runs to its end.
 
@@ -377,7 +377,7 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-27 11:47 and 12:09 | 021 not found is not gone, before and after the review | 1,262 and 1,325 | 7 | **2**, both times the same | all: the file did not load | | |
 | 12-27 12:33 | the same, with the tests for what was broken | 1,343 | 7 | 0 | | 77, after the review | 25, four of them code that was not needed; two change nothing that can be seen, and stay |
 
-The two failures of 021 are in how the tests were started, not in backread. They press Ctrl-C, and a shell that starts something in the
+The two failures of 021 are in how the tests were started, not in Backread. They press Ctrl-C, and a shell that starts something in the
 background has it ignore Ctrl-C. In the foreground both pass.
 
 The skipped test that is new in 014 is about a filter that a repository's settings name. Git on this machine never runs
@@ -475,7 +475,7 @@ the patterns had been corrected on a part of those lines before.
 - 008: `BG_5`. A sentence about finding no past session had been reworded in one place only. The old words are back.
 - 013: six at once. Older tests asked for "no longer open" where the owner now hears what really became of the draft, and
   for true or false where there is now a reason.
-- 019: a test of `forget` failed now and then, for a fault of backread and not of the test: when another process had just
+- 019: a test of `forget` failed now and then, for a fault of Backread and not of the test: when another process had just
   written the index anew, `forget` stopped with "no such table: sessions", about once in 80 times when two ran at once.
   It is in the published 0.1.0 as well.
 - 019, on GitHub: one test waited for ten minutes and failed. It counts how often the program looks at the clock, and a

@@ -81,7 +81,7 @@ def test_FU_1_another_program_waits_and_says_so(home, desk, monkeypatch, capsys)
     threading.Timer(1, busy.rollback).start()
     assert main(["pick", "QX-77", "--root", str(desk.root)]) == 0
     out, err = capsys.readouterr()
-    assert "Found it" in out and "Another backread is reading your past sessions. Waiting for it." in err
+    assert "Found it" in out and "Another Backread is reading your past sessions. Waiting for it." in err
 
 
 TROUBLE = {
@@ -447,7 +447,7 @@ def test_FU_1_nobody_waits_for_ever(home, desk, monkeypatch):
     monkeypatch.setattr(index, "AT_MOST", 0.3)
     busy = sqlite3.connect(home / "index.db")
     busy.execute("BEGIN IMMEDIATE")
-    assert "Another backread is busy" in look.freshen(home, desk.root)
+    assert "Another Backread is busy" in look.freshen(home, desk.root)
     busy.rollback()
 
 

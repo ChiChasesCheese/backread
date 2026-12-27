@@ -257,11 +257,11 @@ def test_status_shows_the_last_five_lines(home_of_service, capsys):
     (home / "service.log").write_bytes(b"".join(b"line %d\n" % n for n in range(9)) + b"odd \xff\n")
     assert main(["service", "status"]) == 3
     shown = "   line 5\n   line 6\n   line 7\n   line 8\n   odd \ufffd\n"
-    assert capsys.readouterr().out == "backread in the background: not installed\n" + shown
+    assert capsys.readouterr().out == "Backread in the background: not installed\n" + shown
     keeper.path.parent.mkdir(parents=True)
     keeper.path.touch()
     assert main(["service", "status"]) == 3
-    assert capsys.readouterr().out == "backread in the background: stopped\n" + shown
+    assert capsys.readouterr().out == "Backread in the background: stopped\n" + shown
 
 
 @pytest.fixture

@@ -246,7 +246,7 @@ def test_waiting_for_another_program_is_said_once(desk, monkeypatch):
     desk.build(say=said.append)
     busy.close()
     assert said == [
-        "Another backread is reading your past sessions. Waiting for it.",
+        "Another Backread is reading your past sessions. Waiting for it.",
         "Reading 1 past sessions that are new to me (2 MB). Next time is quick.",
     ]
 

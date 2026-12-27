@@ -60,7 +60,7 @@ def test_BG_1_it_starts_at_login_and_again_after_a_crash(install, machine, home,
         assert "listening in Invented Inc" in capsys.readouterr().out
     service.beat(home)(True)  # what it runs says this; test_plain_words.py has the rest
     assert main(["service", "status"]) == 0
-    assert "backread in the background: running" in capsys.readouterr().out
+    assert "Backread in the background: running" in capsys.readouterr().out
 
 
 def test_BG_1_what_the_owner_reads_after_it(install, machine, home, monkeypatch, capsys):
@@ -399,7 +399,7 @@ def test_BG_1_what_the_system_is_told_word_for_word(monkeypatch, tmp_path):
         "Umask": 0o77, "StandardOutPath": "/home/me/100%/slack.log", "StandardErrorPath": "/home/me/100%/slack.log",
     }  # fmt: skip
     assert service.Systemd().describe(command, env, home, log).decode().splitlines() == [
-        "[Unit]", "Description=backread answers mentions in Slack", "StartLimitIntervalSec=0",
+        "[Unit]", "Description=Backread answers mentions in Slack", "StartLimitIntervalSec=0",
         "[Service]", 'ExecStart="/usr/bin/python3" "-m" "x y" "50%% \\"$$1\\""',
         'Environment="PATH=/a b:/c"', 'Environment="KEY=1$2%%"',
         "WorkingDirectory=/home/me/100%%", "Restart=always", "RestartSec=30", "UMask=0077",

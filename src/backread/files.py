@@ -28,7 +28,7 @@ _HOLDS = {
     "slack.db": (
         "the questions and drafts from Slack",
         "Then a new one is started. What waited there is not in it, and a reply you had just approved may be in the "
-        "thread or not. If backread runs in the background, it notices within minutes and starts again",
+        "thread or not. If Backread runs in the background, it notices within minutes and starts again",
     ),
     "ledger.db": ("what was looked up in your code", "Then a new one is started. Nothing else needs the old one"),
 }
@@ -116,7 +116,7 @@ def plain(why: BaseException, home: Path) -> str | None:
         if code == sqlite3.SQLITE_FULL:
             return _full(home)
         if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-            return "Another backread is busy with the same file. Run the same again in a moment."
+            return "Another Backread is busy with the same file. Run the same again in a moment."
         if code in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_PERM, sqlite3.SQLITE_IOERR):
             return f"I could not read or write in {home}: {why}."
         return None

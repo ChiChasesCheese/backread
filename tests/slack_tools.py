@@ -187,7 +187,7 @@ def server():
     fake.server.shutdown()
     fake.server.server_close()
     for method, given in fake.calls:  # Slack would open the link, and whoever wrote it could learn something
-        if method == "chat.postMessage" and not given["text"].startswith("backread is being set up."):
+        if method == "chat.postMessage" and not given["text"].startswith("Backread is being set up."):
             assert {str(given.get(f"unfurl_{what}")).lower() for what in ("links", "media")} <= {"false", "0"}
 
 

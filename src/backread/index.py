@@ -152,7 +152,7 @@ def _tables(db: sqlite3.Connection, say: Say) -> None:
             if busy.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY or time.monotonic() - began > AT_MOST:
                 raise
         if not told:
-            say("Another backread is reading your past sessions. Waiting for it.")
+            say("Another Backread is reading your past sessions. Waiting for it.")
             told = True
     db.execute(f"PRAGMA busy_timeout = {_WAIT * 1000}")
 

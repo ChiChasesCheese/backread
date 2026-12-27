@@ -171,7 +171,7 @@ class Systemd:
             return f'"{safe}"'
 
         lines = [
-            "[Unit]", "Description=backread answers mentions in Slack", "StartLimitIntervalSec=0",
+            "[Unit]", "Description=Backread answers mentions in Slack", "StartLimitIntervalSec=0",
             "[Service]", f"ExecStart={' '.join(quoted(part) for part in command)}",
             *(f"Environment={quoted(f'{name}={value}', '$')}" for name, value in env.items()),
             f"WorkingDirectory={str(home).replace('%', '%%')}", "Restart=always", f"RestartSec={_PAUSE}", "UMask=0077",

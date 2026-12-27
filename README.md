@@ -1,8 +1,8 @@
-# backread
+# Backread
 
 [![ci](https://github.com/ChiChasesCheese/backread/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiChasesCheese/backread/actions/workflows/ci.yml)
 
-Someone asks a question your coding agent already answered last month. backread finds that session, checks whether the answer is still true, and drafts a reply for you to approve. When it does not know, it says so.
+Someone asks a question your coding agent already answered last month. Backread finds that session, checks whether the answer is still true, and drafts a reply for you to approve. When it does not know, it says so.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
 
 **Status: early.** All the steps above are built and tested. Finding and checking have been scored on invented questions. The Slack side has only met a stand-in for Slack. The background service is tried with the real launchd, keychain and systemd, on GitHub's Mac and Linux machines.
 
-**An example**, with an invented repository and a real model ([the whole run](docs/reports/demo.md)). In March someone asked why a page takes 9 seconds, and the agent found a missing index. In April the index was added. In December a colleague asks whether the page is still slow. backread does not repeat the old answer. It drafts:
+**An example**, with an invented repository and a real model ([the whole run](docs/reports/demo.md)). In March someone asked why a page takes 9 seconds, and the agent found a missing index. In April the index was added. In December a colleague asks whether the page is still slow. Backread does not repeat the old answer. It drafts:
 
 > I can't confirm it from here, but the old explanation no longer holds: the schema now defines an index on parcels.site_id, added after the earlier claim that there was none. […] I couldn't check the live database or current timings, so I can't say whether the 9-second load for the airport site is actually gone.
 >
@@ -25,7 +25,7 @@ flowchart LR
 
 ## Use
 
-You need Python 3.12, git, macOS or Linux, and [Claude Code](https://claude.com/claude-code) signed in. It was tried with Claude Code 2.1.348; an older one may not know every option it is given, and then backread says so.
+You need Python 3.12, git, macOS or Linux, and [Claude Code](https://claude.com/claude-code) signed in. It was tried with Claude Code 2.1.348; an older one may not know every option it is given, and then Backread says so.
 
 ```sh
 git clone https://github.com/ChiChasesCheese/backread && cd backread
@@ -40,15 +40,15 @@ To see it all on an invented repository first: `uv run python scripts/demo.py`. 
 
 In a terminal there is nobody to send it to, so "save" keeps the reply in a file and prints it once more, bare, for you to copy. "Edit" opens the editor that git uses. A draft, a choice or a look that you leave with Enter, Ctrl-D or Ctrl-C stays, and `backread waiting` takes it up again, in the folder where you asked.
 
-To answer mentions in Slack, in the background, see [docs/slack.md](docs/slack.md). It reads the thread it is mentioned in, so "@backread can you look at this?" is enough.
+To answer mentions in Slack, in the background, see [docs/slack.md](docs/slack.md). It reads the thread it is mentioned in, so "@Backread can you look at this?" is enough.
 
 There is no index to keep up by hand. Every question first reads the sessions that are new since the last one. The first time that is all of them: about 5 seconds for 300 long ones.
 
-When Claude Code is missing, not signed in, over its limit or offline, backread says so before anything else. `pick` still works then, because it goes by words alone. A question that came in meanwhile is not lost: one press, or `l` in the terminal, takes it up again. A session file that cannot be read is named, because it keeps backread from saying "no past session"; `backread forget <its name>` puts it aside.
+When Claude Code is missing, not signed in, over its limit or offline, Backread says so before anything else. `pick` still works then, because it goes by words alone. A question that came in meanwhile is not lost: one press, or `l` in the terminal, takes it up again. A session file that cannot be read is named, because it keeps Backread from saying "no past session"; `backread forget <its name>` puts it aside.
 
 **Finding** gives one of four answers: found it, not sure (up to three sessions, each with its own words quoted), no past session, or could not check. The last two are never mixed up.
 
-"No past session" is sometimes wrong. So before saying it, backread shows Claude a list of your other past sessions, one line each, the latest 500 of them, and judges those it names. And it comes with the two that are closest, and one press, or a number in the terminal, looks again with that one. The draft made without it is closed first, so there is still one reply.
+"No past session" is sometimes wrong. So before saying it, Backread shows Claude a list of your other past sessions, one line each, the latest 500 of them, and judges those it names. And it comes with the two that are closest, and one press, or a number in the terminal, looks again with that one. The draft made without it is closed first, so there is still one reply.
 
 **Checking** gives every old claim one of three labels: still true, changed since, or could not be checked. The model can read files, search, and read history in one repository, as of one commit, and nothing else: no shell, no writing, no network ([why](docs/adr/README.md)). A sentence whose quote is not really in the code or its history is set aside as a guess.
 
@@ -58,9 +58,9 @@ Which repository? The one the past session was started in, or, if you start your
 
 **Sending** needs your yes, for that exact text and that exact place, and you are shown all of it first: a reply is at most 3800 characters, which fits on the card and stays one message. If you change it, your version is checked for secrets too and shown to you again. Before it goes out, the evidence is looked up again; if the code has changed underneath it, nothing is sent, and one press looks again at the code as it is now. The tests kill the program, hard, at four points between your yes and the finished reply, with a file in place of the chat. Each time there is exactly one reply in the end; at the first point the yes itself is lost, so you are asked again. Slack leaves [one rare case](docs/slack.md#what-can-go-wrong) where it could appear twice.
 
-**Remembering.** Claude Code deletes old session files; backread keeps what was said in them, so an answer outlives its file. It keeps it for a year after the session was last used (`backread index --keep-days`), in a folder only you can open. It cannot be less than 30 days. `backread forget <session id>` removes a session from the index and keeps it out. Drafts and saved replies that were made from it stay until they are as old as the rest. Deleting `~/.backread` takes everything away at once, but also the list of what to keep out, so a forgotten session comes back if Claude Code still has its file.
+**Remembering.** Claude Code deletes old session files; Backread keeps what was said in them, so an answer outlives its file. It keeps it for a year after the session was last used (`backread index --keep-days`), in a folder only you can open. It cannot be less than 30 days. `backread forget <session id>` removes a session from the index and keeps it out. Drafts and saved replies that were made from it stay until they are as old as the rest. Deleting `~/.backread` takes everything away at once, but also the list of what to keep out, so a forgotten session comes back if Claude Code still has its file.
 
-**When something breaks** you get a sentence and a way out: which file is damaged and the command that moves it aside, a full disk, broken settings. Nothing is deleted or guessed for you, and after a full disk the same command simply works again. If you see a traceback, that is a mistake in backread. Characters in old sessions or code that would move the cursor, or that nobody can see, are printed as `\u001b` and the like.
+**When something breaks** you get a sentence and a way out: which file is damaged and the command that moves it aside, a full disk, broken settings. Nothing is deleted or guessed for you, and after a full disk the same command simply works again. If you see a traceback, that is a mistake in Backread. Characters in old sessions or code that would move the cursor, or that nobody can see, are printed as `\u001b` and the like.
 
 Questions, the Slack thread above them, parts of old sessions and the code it looks at go to Claude. When none of the sessions found by their words fits, so does one line about each of the others, up to 500: its date, its folder's name, how it began and how it ended. All of it goes through your own Claude Code login. `backread pick` alone uses rules and sends nothing; add `--judge claude` to let the model decide.
 
@@ -137,7 +137,7 @@ A run with a model, or on held-out questions, leaves its record in `docs/runs/`.
 
 Specs come first: `changes/` holds the requirements, `docs/adr/` the decisions and what was turned down. Both folders are in Chinese; [each decision has a line in English](docs/adr/README.md). [What is left before this version is done](changes/README.md).
 
-backread was built in a private repository and published here as one commit.
+Backread was built in a private repository and published here as one commit.
 
 ## License
 

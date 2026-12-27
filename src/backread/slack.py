@@ -86,7 +86,7 @@ def greet(bot: str, owner: str) -> None:
     try:
         client(bot).chat_postMessage(
             channel=owner,
-            text="backread is being set up. Its drafts will come to you here. Nothing is posted until you press Send.",
+            text="Backread is being set up. Its drafts will come to you here. Nothing is posted until you press Send.",
         )
     except SlackApiError as problem:
         error = problem.response.get("error")

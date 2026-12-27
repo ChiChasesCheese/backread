@@ -349,7 +349,7 @@ def _waiting(args: argparse.Namespace, home: Path) -> int:
             when = (
                 "as soon as nothing is being looked into there"
                 if _listening(home)
-                else "once backread runs there again. It is not running now"
+                else "once Backread runs there again. It is not running now"
             )
             print(f"It comes up in Slack again {when}.")
             continue
@@ -392,7 +392,7 @@ def _slack(args: argparse.Namespace, home: Path) -> int:
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        print("backread is already listening to Slack, probably in the background.", file=sys.stderr)
+        print("Backread is already listening to Slack, probably in the background.", file=sys.stderr)
         return 2
     tokens = _tokens(home)
     if not all(tokens.get(name) for name in service.TOKENS):
@@ -543,7 +543,7 @@ def _service(args: argparse.Namespace, home: Path) -> int:
         return 2
     line, fine = service.heard(home) if state == "running" else ("", False)
     how = state or ("stopped" if keeper.path.exists() else "not installed")
-    print(f"backread in the background: {', '.join(filter(None, [how, line]))}")
+    print(f"Backread in the background: {', '.join(filter(None, [how, line]))}")
     log = service.log_file(home)
     if log.is_file():
         print(*(f"   {line}" for line in log.read_text(encoding="utf-8", errors="replace").splitlines()[-5:]), sep="\n")
