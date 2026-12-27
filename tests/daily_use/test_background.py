@@ -212,7 +212,8 @@ def test_BG_5_an_unknown_repository_is_said(background, desk, play, shop, tmp_pa
     monkeypatch.chdir(shop.root)  # where it was started says nothing
     said = background(question="how often does the kiosk retry?")
     assert "I was not told which repository to look in" in said and "No past session covers this" in said
-    assert play.runs == []  # nothing was looked into
+    [only] = play.runs
+    assert "<list>" in only["prompt"]  # it looked over the past sessions, and into no code
 
     said = background("--default-repo", str(shop.root), question="how often does the kiosk retry, again?")
     assert "It retries five times." in said

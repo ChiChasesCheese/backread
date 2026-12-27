@@ -11,3 +11,4 @@ The pages are in Chinese. In English, one line each:
 | [005](005-probes-not-bash.md) | The model gets four read-only look-ups. | Bash with a list of allowed commands, which has been got round before; a container; Claude Code's own file tools, which reach outside the repository |
 | [006](006-thread-becomes-one-question.md) | A chat thread is first turned into one question that stands by itself, and only that goes on. | giving the whole thread to every step, or reading only its first message |
 | [007](007-tasks-stay-in-the-repo.md) | Tasks stay in `changes/*/tasks.md`, next to the code. | beads, a task database, tried here against conditions written down beforehand |
+| [008](008-look-over-the-list.md) | Before "no past session", the model looks over a list of all of them, one line each. | vector search, which needs one more model and index and still only says "closest"; looking at the list every time |

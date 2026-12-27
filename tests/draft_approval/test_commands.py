@@ -397,8 +397,10 @@ def test_what_picking_is_scored_with(scored, tmp_path, monkeypatch, judge, name)
     verdicts = (("another-one", "partly", "same page"), ("right-one", "no", "another month"))
     wrong.append(evalpick.Row(replace(asked, id="q2"), Outcome.CANDIDATES, ("another-one",), said=verdicts))
     wrong.append(evalpick.Row(replace(asked, id="q3", gold=frozenset()), Outcome.PICKED, ("another-one",)))
+    wrong.append(evalpick.Row(replace(asked, id="q4"), Outcome.NONE, (), said=verdicts[:1]))
     said = scored(*words)[1].splitlines()
-    assert said[1] == "Wrong on: q2, q3"
+    assert said[1] == "Wrong on: q2, q3, q4"
+    assert said[5] == "q4 still: WRONG, none, the search had it nowhere; the judge never saw the right one"
     assert said[3:5] == [
         "q2 still: WRONG, candidates, the search had it nowhere; no to the right one (another month);"
         " partly to another- (same page)",

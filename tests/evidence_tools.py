@@ -93,7 +93,7 @@ class Shop:
         return Repo.open(self.root)
 
 
-_LISTS = ("claims", "findings", "sentences", "verdicts", "overturned")
+_LISTS = ("claims", "findings", "sentences", "verdicts", "overturned", "sessions")
 
 
 class Play:

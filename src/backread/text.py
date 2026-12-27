@@ -36,6 +36,12 @@ def is_identifier(token: str) -> bool:
     )
 
 
+def is_telling(quote: str) -> bool:
+    """Long enough to have been copied from one place. A Chinese character says as much as two letters, or more."""
+    quote = quote.strip()
+    return len(quote) + sum(len(run) for run in _CJK.findall(quote)) >= 12
+
+
 def tickets(text: str) -> set[str]:
     """Ticket numbers such as BK-655."""
     return set(re.findall(r"\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b", text))

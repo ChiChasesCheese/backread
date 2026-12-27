@@ -133,12 +133,13 @@ def test_FU_2_the_reason_comes_first_and_nothing_is_asked(home, desk, login, pla
 
 @pytest.mark.parametrize("command", ["check", "draft"])
 def test_FU_2_also_when_no_past_session_is_used(home, desk, login, shop, play, claude_is, capsys, monkeypatch, command):
-    """Then the first call is the check itself, and its failure is not "nothing found"."""
+    """No word fits any of them, or none is to be used. A failure is still not "nothing found"."""
     claude_is("logged out")
     monkeypatch.chdir(shop.root)
     for more in ([], ["--start", "fresh"]):
         assert ask(desk, command, "zebra stripes quagga", *more) != 0
-        said = capsys.readouterr().out
+        out, err = capsys.readouterr()
+        said = "\n".join(line for line in (out + err).splitlines() if line and not line.startswith("Looking"))
         assert said.startswith("I could not check this: Claude Code says: Not logged in"), said
         assert "found nothing" not in said and "Nothing was found" not in said and "Still open" not in said
 

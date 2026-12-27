@@ -36,10 +36,10 @@ def unsure(event: Event) -> str:
 def offered(event: Event) -> str:
     """The line above the sessions that can be used instead. They were not picked, and that has to be plain."""
     if event.session and event.message:
-        return "The closest past sessions by their words, if you want to try again:"
+        return "The closest past sessions, if you want to try again:"
     if event.session:
-        return "In case that was the wrong past session, this one was also close by its words:"
-    return "I think no past session answers this. The closest by their words, in case I am wrong:"
+        return "In case that was the wrong past session, this one was also close:"
+    return "I think no past session answers this. The closest ones, in case I am wrong:"
 
 
 def _lines(thread: Path) -> list[str]:

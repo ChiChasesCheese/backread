@@ -167,7 +167,8 @@ def told(row: Row) -> str:
     if not row.right:
         wanted = [f"{verdict} to the right one ({reason})" for one, verdict, reason in row.said if one in q.gold]
         taken = [f"{verdict} to {one[:8]} ({reason})" for one, verdict, reason in row.said if one in row.shown]
-        line += "".join(f"; {what}" for what in [*wanted, *taken])
+        unseen = ["the judge never saw the right one"] if q.gold and row.said and not wanted else []
+        line += "".join(f"; {what}" for what in [*unseen, *wanted, *taken])
     return line
 
 

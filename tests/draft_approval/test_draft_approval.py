@@ -477,7 +477,7 @@ def test_terminal_CL_4_only_a_number_from_the_list_counts(none_fits, play, capsy
 def test_terminal_CL_5_it_says_they_were_not_picked(none_fits, desk, capsys):
     none_fits("d")
     [before, _] = capsys.readouterr().out.split("--- draft 1,")
-    assert before.startswith("\nWhy slow?\nI think no past session answers this. The closest by their words, in case")
+    assert before.startswith("\nWhy slow?\nI think no past session answers this. The closest ones, in case")
     main(["check", "Why slow?", "--root", str(desk.root)])
     shown = capsys.readouterr().out
-    assert re.search(r"no past session .*\nThe closest by their words, in case that is wrong:\n   2026-", shown, re.I)
+    assert re.search(r"no past session .*\nThe closest ones, in case that is wrong:\n   2026-", shown, re.I)

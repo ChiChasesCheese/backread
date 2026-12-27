@@ -60,7 +60,8 @@ def test_IX_1_every_command_does_it(home, desk, play, shop, words, capsys):
     assert titles(home) == ["new"]
 
 
-def test_IX_2_an_old_index_is_said_to_be_old(look, home, desk, monkeypatch):
+def test_IX_2_an_old_index_is_said_to_be_old(look, home, desk, play, monkeypatch):
+    play.will()
     desk.session("old", NOW, ("user", "tangerine outage"), ("assistant", "Full disk."))
     assert freshen(home, desk.root) == ""
     desk.root.rename(desk.root.with_name("moved"))

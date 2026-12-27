@@ -49,6 +49,7 @@ class Decision:
     chosen: tuple[tuple[Hit, str], ...] = ()  # with the reason for each
     note: str | None = None
     said: tuple[tuple[str, str, str], ...] = ()  # session, verdict and reason, as the judge gave them, for the eval
+    near: tuple[Hit, ...] = ()  # to offer with a "none", when it knows better than the search
 
 
 Judge = Callable[[sqlite3.Connection, str, datetime, Sequence[Hit]], Decision]
@@ -99,6 +100,14 @@ def search(db: sqlite3.Connection, question: str, asked_at: datetime, limit: int
         hit.passages = tuple(sorted(matched[session_id], key=lambda p: (-matched[session_id][p], p)))
         hits.append(hit)
     return _follow_tickets(db, hits, before)
+
+
+def hits_for(db: sqlite3.Connection, sessions: Sequence[str], before: str, known: set[str]) -> list[Hit]:
+    """Sessions that were found in another way than by words, for a judge that takes hits."""
+    hits = [_hit(db, one, before) for one in sessions]
+    for hit in hits:
+        hit.passages = _closing(db, hit.session_id, before)
+    return [hit for hit in _follow_tickets(db, hits, before) if hit.session_id not in known]
 
 
 def _follow_tickets(db: sqlite3.Connection, hits: list[Hit], before: str) -> list[Hit]:
@@ -180,8 +189,8 @@ def pick(index: Path, question: str, asked_at: datetime, judge: Judge = by_rules
         near = ()
         if decision.outcome is Outcome.NONE:
             near = tuple(
-                _candidate(db, hit, _why(hit) if hit.superseded_by else "closest by its words", stamp(asked_at))
-                for hit in hits[:NEAR]
+                _candidate(db, hit, _why(hit) if hit.superseded_by else _closest(hit), stamp(asked_at))
+                for hit in (decision.near or hits)[:NEAR]
             )
         if decision.outcome is Outcome.NONE and broken:
             return PickResult(
@@ -196,6 +205,10 @@ def pick(index: Path, question: str, asked_at: datetime, judge: Judge = by_rules
         return PickResult(Outcome.FAILED, error=f"index at {index} cannot be searched: {problem}")
     finally:
         db.close()
+
+
+def _closest(hit: Hit) -> str:
+    return "closest by its words" if hit.score else "closest by what it is about"
 
 
 def _not_a_no(broken: tuple[Unread, ...]) -> str:

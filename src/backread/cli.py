@@ -56,7 +56,7 @@ def _judge(name: str, claude: ClaudeCode) -> Judge:
 def _closest(near: tuple[Candidate, ...]) -> list[str]:
     """Named, with ids. No session was picked, and the line above them says what they are."""
     lines = [f"   {c.last_active:%Y-%m-%d}  {c.title}  ({c.session_id})" for c in near]
-    return ["The closest by their words, in case that is wrong:", *lines] if near else []
+    return ["The closest ones, in case that is wrong:", *lines] if near else []
 
 
 def show(result: PickResult) -> str:

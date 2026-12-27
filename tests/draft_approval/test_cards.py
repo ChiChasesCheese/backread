@@ -83,7 +83,7 @@ def test_SS_2_what_did_not_work_out(one, server):
     assert words(card) == [
         *TOP,
         ("section", "I do not know where to look."),
-        ("section", "I think no past session answers this. The closest by their words, in case I am wrong:"),
+        ("section", "I think no past session answers this. The closest ones, in case I am wrong:"),
         ("section", "2026-03-04  Lockers\nwhy s1", ("Use this", "instead", None)),
         ("actions", ("Look again", "again", None)),
     ]

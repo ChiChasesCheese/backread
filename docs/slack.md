@@ -63,7 +63,7 @@ To try it in a terminal first, set `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN` and r
 
 When it is mentioned in a thread, it reads that thread up to the mention, and nothing else in the channel. A bare "@backread" is enough. Claude turns the thread into one question; you see that question above every draft, next to what was really written, who asked, and a link back to the thread. People become "person 1" and "person 2", known kinds of secrets are masked, and pictures and files are not opened. The thread itself is not stored.
 
-When it finds no past session, you get a message of its own with the two that are closest by their words, each with a **Use this** button. A press closes the draft that was made without it and looks again; if that look fails, the draft is back. After you have pressed Send, it is too late to switch.
+When it finds no past session, you get a message of its own with the two that are closest, each with a **Use this** button. A press closes the draft that was made without it and looks again; if that look fails, the draft is back. After you have pressed Send, it is too late to switch.
 
 After you press a button, the card says what became of it, and its buttons go: on its way, in the thread, refused, dropped, or replaced by a newer version. The change can come a moment later than the thing itself; a reply never waits for it. If the line breaks just when a card is shown, you may get it twice, and then the first one keeps its buttons. Pressing them is harmless: you hear what became of the draft. `backread waiting` always tells you what is really open.
 

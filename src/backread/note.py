@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from .check import Claim
 from .model import Role, Session
 from .redact import redact
+from .text import is_telling
 
 Ask = Callable[[str, str, dict], dict]
 _ROOM = 24_000
@@ -76,6 +77,6 @@ def write_note(ask: Ask, session: Session) -> Note:
     record = redact(escape(transcript(session)))  # as it leaves, so that a quote is compared with what was shown
     answer = ask(SYSTEM, f'<session last_active="{session.last_active:%Y-%m-%d}">\n{record}\n</session>', SCHEMA)
     plain = " ".join(record.split())
-    kept = [c for c in answer["claims"] if len(c["quote"].strip()) >= 12 and " ".join(c["quote"].split()) in plain]
+    kept = [c for c in answer["claims"] if is_telling(c["quote"]) and " ".join(c["quote"].split()) in plain]
     claims = tuple(Claim(f"C{n}", c["text"], c["quote"].strip(), c["recheck"]) for n, c in enumerate(kept[:5], start=1))
     return Note(session.id, f"{session.last_active:%Y-%m-%d}", claims, answer["not_when"])

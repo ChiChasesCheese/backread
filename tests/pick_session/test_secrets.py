@@ -257,9 +257,13 @@ def test_SK_3_a_prompt_is_masked_on_its_way_out(old_index, desk, play, tmp_path,
     play.will(verdicts=[{"candidate": "A", "answers": "no", "quote": "", "reason": "x"}])
     assert old_index in desk.ask("projector cable").candidates[0].excerpts[0].text
     assert main(["pick", "projector cable?", "--judge", "claude"]) == 0
-    [run] = play.runs
-    assert "It was the cable." in run["prompt"] and MASK in run["prompt"]
-    assert old_index not in str(run)
+    first, whole_list = play.runs
+    assert (
+        "It was the cable." in first["prompt"]
+        and MASK in first["prompt"]
+        and "It was the tray." in whole_list["prompt"]
+    )
+    assert old_index not in f"{first}{whole_list}"
 
 
 def test_SK_4_an_index_from_before_is_masked_again(old_index, desk):

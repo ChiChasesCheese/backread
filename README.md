@@ -48,7 +48,7 @@ When Claude Code is missing, not signed in, over its limit or offline, backread 
 
 **Finding** gives one of four answers: found it, not sure (up to three sessions, each with its own words quoted), no past session, or could not check. The last two are never mixed up.
 
-"No past session" is sometimes wrong. So it comes with the two that are closest by their words, and one press, or a number in the terminal, looks again with that one. The draft made without it is closed first, so there is still one reply.
+"No past session" is sometimes wrong. So before saying it, backread shows Claude a list of all your other past sessions, one line each, and judges those it names. And it comes with the two that are closest, and one press, or a number in the terminal, looks again with that one. The draft made without it is closed first, so there is still one reply.
 
 **Checking** gives every old claim one of three labels: still true, changed since, or could not be checked. The model can read files, search, and read history in one repository, as of one commit, and nothing else: no shell, no writing, no network ([why](docs/adr/README.md)). A sentence whose quote is not really in the code or its history is set aside as a guess.
 
@@ -62,7 +62,7 @@ Which repository? The one the past session was started in, or, if you start your
 
 **When something breaks** you get a sentence and a way out: which file is damaged and the command that moves it aside, a full disk, broken settings. Nothing is deleted or guessed for you, and after a full disk the same command simply works again. If you see a traceback, that is a mistake in backread. Characters in old sessions or code that would move the cursor, or that nobody can see, are printed as `\u001b` and the like.
 
-Questions, the Slack thread above them, parts of old sessions and the code it looks at go to Claude through your own Claude Code login. `backread pick` alone uses rules and sends nothing; add `--judge claude` to let the model decide.
+Questions, the Slack thread above them, parts of old sessions and the code it looks at go to Claude. When none of the sessions found by their words fits, so does one line about each of the others: its date, its folder's name, how it began and how it ended. All of it goes through your own Claude Code login. `backread pick` alone uses rules and sends nothing; add `--judge claude` to let the model decide.
 
 ## How well it works
 
