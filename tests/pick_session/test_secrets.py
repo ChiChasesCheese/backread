@@ -263,7 +263,9 @@ def test_SK_3_a_prompt_is_masked_on_its_way_out(old_index, desk, play, tmp_path,
         and MASK in first["prompt"]
         and "It was the tray." in whole_list["prompt"]
     )
-    assert old_index not in f"{first}{whole_list}"
+    assert main(["pick", "zebra", "--judge", "claude"]) == 0
+    assert f"{MASK} projector | It was the cable." in play.runs[-1]["prompt"]  # in the list too
+    assert old_index not in str(play.runs)
 
 
 def test_SK_4_an_index_from_before_is_masked_again(old_index, desk):

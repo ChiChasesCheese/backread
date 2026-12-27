@@ -104,10 +104,8 @@ def search(db: sqlite3.Connection, question: str, asked_at: datetime, limit: int
 
 def hits_for(db: sqlite3.Connection, sessions: Sequence[str], before: str, known: set[str]) -> list[Hit]:
     """Sessions that were found in another way than by words, for a judge that takes hits."""
-    hits = [_hit(db, one, before) for one in sessions]
-    for hit in hits:
-        hit.passages = _closing(db, hit.session_id, before)
-    return [hit for hit in _follow_tickets(db, hits, before) if hit.session_id not in known]
+    hits = _follow_tickets(db, [_hit(db, one, before) for one in sessions], before)
+    return [hit for hit in hits if hit.session_id not in known]
 
 
 def _follow_tickets(db: sqlite3.Connection, hits: list[Hit], before: str) -> list[Hit]:

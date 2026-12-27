@@ -396,15 +396,21 @@ def test_what_picking_is_scored_with(scored, tmp_path, monkeypatch, judge, name)
     assert given[0][0] == questions and given[0][2:] == (name, 3)
     verdicts = (("another-one", "partly", "same page"), ("right-one", "no", "another month"))
     wrong.append(evalpick.Row(replace(asked, id="q2"), Outcome.CANDIDATES, ("another-one",), said=verdicts))
-    wrong.append(evalpick.Row(replace(asked, id="q3", gold=frozenset()), Outcome.PICKED, ("another-one",)))
+    wrong.append(
+        evalpick.Row(replace(asked, id="q3", gold=frozenset()), Outcome.PICKED, ("another-one",), said=verdicts[:1])
+    )
     wrong.append(evalpick.Row(replace(asked, id="q4"), Outcome.NONE, (), said=verdicts[:1]))
+    wrong.append(evalpick.Row(replace(asked, id="q5"), Outcome.NONE, ()))
     said = scored(*words)[1].splitlines()
-    assert said[1] == "Wrong on: q2, q3, q4"
-    assert said[5] == "q4 still: WRONG, none, the search had it nowhere; the judge never saw the right one"
+    assert said[1] == "Wrong on: q2, q3, q4, q5"
+    assert said[5:7] == [
+        "q4 still: WRONG, none, the search had it nowhere; the judge never saw the right one",
+        "q5 still: WRONG, none, the search had it nowhere",
+    ]
     assert said[3:5] == [
         "q2 still: WRONG, candidates, the search had it nowhere; no to the right one (another month);"
         " partly to another- (same page)",
-        "q3 still: WRONG, picked",
+        "q3 still: WRONG, picked; partly to another- (same page)",
     ]
 
 

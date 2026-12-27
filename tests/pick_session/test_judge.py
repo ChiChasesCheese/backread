@@ -49,6 +49,12 @@ def test_a_yes_without_a_real_quote_is_only_shown(shop):
     assert result.outcome is Outcome.CANDIDATES
 
 
+@pytest.mark.parametrize("quote", ["", "  ", "the import"])
+def test_a_yes_with_a_quote_that_says_nothing_is_only_shown(shop, quote):
+    result = shop.ask("photo import times out", judge=answering(yes=["photos-north"], quote=lambda s: quote))
+    assert result.outcome is Outcome.CANDIDATES
+
+
 def test_a_quote_from_another_session_does_not_count(shop):
     lying = answering(yes=["photos-north"], quote=lambda s: QUOTE["photos-south"])
     assert shop.ask("photo import times out", judge=lying).outcome is Outcome.CANDIDATES

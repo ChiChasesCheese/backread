@@ -150,10 +150,7 @@ def by_model(ask: Ask, needed: bool = False) -> Callable[[sqlite3.Connection, st
         if not others:
             return first
         second = opinion(db, question, asked_at, others)
-        if second.note:  # the rules cannot say anything about sessions that were not found by words
-            second = Decision(Outcome.NONE, note=second.note)
-        near = (others[0], *hits[:1]) if second.outcome is Outcome.NONE else ()
-        return replace(second, said=first.said + second.said, near=near)
+        return replace(second, said=first.said + second.said, near=(others[0], *hits[:1]))
 
     def opinion(db: sqlite3.Connection, question: str, asked_at: datetime, hits: Sequence[Hit]) -> Decision:
         before = stamp(asked_at)
@@ -205,15 +202,15 @@ def _overlooked(
     ][: _ROOM // _LINE[0]]
     if not rows:
         return []
-    room = min(max(_ROOM // len(rows), _LINE[0]), _LINE[1])
+    room = min(_ROOM // len(rows), _LINE[1])
     lines = [
         f"{n} | {last[:10]} | {Path(project).name} | {_gist(db, session_id, before, room)}"
         for n, (session_id, project, last) in enumerate(rows, start=1)
     ]
-    listed = redact(_escape("\n".join(lines)))
+    listed = _escape("\n".join(lines))
     prompt = f"Question, asked {asked_at:%A %Y-%m-%d}:\n{question}\n\n<list>\n{listed}\n</list>"
     named = ask(LIST_SYSTEM.format(most=_MOST), prompt, LIST_SCHEMA)["sessions"]
-    chosen = [rows[n - 1][0] for n in dict.fromkeys(named) if isinstance(n, int) and 0 < n <= len(rows)]
+    chosen = [rows[n - 1][0] for n in named if 0 < n <= len(rows)]
     return hits_for(db, chosen[:_MOST], before, known)
 
 
