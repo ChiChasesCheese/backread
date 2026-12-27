@@ -30,7 +30,7 @@ MAX_NAME = 400  # a path longer than that is cut, or 20 of them could push the m
 MAX_COMMITS = 50
 MAX_CHARS = 24_000
 MAX_READ = 6_000_000  # characters of files, for one search; masking them takes a second for every two million
-_HIT = re.compile(r"([^\0]*)\0(\d+)\0[^\n]*\n?")  # name, line number, line; a name may have line breaks
+_HIT = re.compile(r"([^\0]*)\0(\d+)\0([^\n]*)\n?")  # name, line number, line; a name may have line breaks
 _NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # what git calls a tree without files
 _HASH = re.compile(r"[0-9a-f]{7,40}")
 _CAPITAL = re.compile(r"(?<!\\)(?:\\\\)*[A-Z]")  # but not the one in \W
@@ -162,7 +162,7 @@ def search_code(repo: Repo, pattern: str, glob: str = "") -> str:
     args = ["grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", *any_case, "-e", pattern, repo.commit]
     found = repo.git(*args, "--", *([glob] if glob else []), fine=(0, 1))
     hits: dict[str, list[int]] = {}
-    for name, number in _HIT.findall(found):
+    for name, number, _ in _HIT.findall(found):
         hits.setdefault(name.split(":", 1)[1], []).append(int(number))
     names = _named(repo, pattern, glob)
     if not hits:  # the pattern is not repeated here: an answer must not contain the model's own words
@@ -269,17 +269,11 @@ def length(repo: Repo, path: str) -> int | None:
     return None if lines is None else len(lines) - (lines[-1] == "")
 
 
-def stands(repo: Repo, patterns: Iterable[str], without: str = "") -> list[str]:
-    """The files that have one of these, each with its first such line. `without`: a file or folder to pass over."""
-    either = [part for pattern in patterns for part in ("-e", pattern)]
-    where = ["--", ".", f":(exclude,top,literal){without}"] if without else []
-    found = repo.git(
-        "grep", "-z", "-n", "-I", "--full-name", "--no-color", "-E", *either, repo.commit, *where, fine=(0, 1)
-    )
-    first: dict[str, str] = {}
-    for name, number in _HIT.findall(found):
-        first.setdefault(name.split(":", 1)[1], number)
-    return [f"{path}:{number}" for path, number in first.items()]
+def lines_with(repo: Repo, texts: Iterable[str]) -> list[tuple[str, int, str]]:
+    """Every line that has one of these texts in it, whatever stands around it: file, number, line."""
+    either = [part for text in texts for part in ("-e", text)]
+    found = repo.git("grep", "-z", "-n", "-I", "--full-name", "--no-color", "-F", *either, repo.commit, fine=(0, 1))
+    return [(name.split(":", 1)[1], int(number), line) for name, number, line in _HIT.findall(found)]
 
 
 def still_named(repo: Repo, path: str) -> bool:

@@ -10,13 +10,16 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
+from enum import Enum
+from pathlib import PurePosixPath
 
 from .advice import advises
 from .ledger import Entry
-from .probes import Refused, Repo, length, paths, stands
+from .probes import Refused, Repo, length, lines_with, paths
 from .redact import redact
 
 THINGS, PLACES = 3, 3  # how many things are looked at, and how many places are shown for each
+TRIED = 12  # names that are searched for, since not everything that looks like one is there
 ALIKE = 3  # so many files of one name are looked at one by one
 _QUOTED = re.compile(r"`([^`\n]+)`")
 _BARE = re.compile(  # a path, a file name, snake_case, camelCase
@@ -29,7 +32,6 @@ _TAIL = re.compile(r"(?:\(\)|:\d+(?:-\d+)?|[.,;:!?'\"]+)$")
 _NAME = re.compile(r"[A-Za-z_][\w.-]{2,}", re.A)
 _ROW = re.compile(r"^(\d+)\| ", re.M)
 _CODE = re.compile(r"\.(?:py|jsx?|mjs|cjs|tsx?|vue|rb|go|rs|java|kt|c|h|cc|cpp|hpp|sh|s?css|less)$")
-_EDGE = "[^[:alnum:]_-]"
 
 
 def warning(sentences: Sequence[str], folder: str, commit: str, entries: Mapping[str, Entry]) -> str:
@@ -52,17 +54,23 @@ def warning(sentences: Sequence[str], folder: str, commit: str, entries: Mapping
     return "\n".join([f"{head} Look at this before you send it:", *lines, "Something can depend on it without a name."])
 
 
-def _names(sentences: Sequence[str], every: list[str]) -> list[str]:
-    """What the sentences name: files and folders that are there, and names in the code that may be."""
-    found: dict[str, None] = {}
+class _Kind(Enum):
+    FILE = "a file, or a folder with a slash at its end"
+    MANY = "a name that many files have"
+    CODE = "perhaps a name in the code"
+
+
+def _names(sentences: Sequence[str], every: list[str]) -> list[tuple[_Kind, str]]:
+    """What the sentences name, each once."""
+    found: dict[tuple[_Kind, str], None] = {}
     for word, alone in (pair for one in sentences for pair in _words(one)):
         files = _files(word, every)
-        if len(files) <= ALIKE:
-            found.update(dict.fromkeys(files))
-        else:
-            found[f"{word}*"] = None
-        if not files and alone and _NAME.fullmatch(word):
-            found[f"`{word}`"] = None
+        if len(files) > ALIKE:
+            found[_Kind.MANY, word] = None
+        elif files:
+            found.update({(_Kind.FILE, file): None for file in files})
+        elif alone and _NAME.fullmatch(word):
+            found[_Kind.CODE, word] = None
     return list(found)
 
 
@@ -98,28 +106,71 @@ def _files(word: str, every: list[str]) -> list[str]:
     return [path for path in every if path.endswith(f"/{word}")]
 
 
-def _rows(names: list[str], repo: Repo, every: list[str], entries: Mapping[str, Entry]) -> tuple[list[str], int]:
+def _rows(
+    names: list[tuple[_Kind, str]], repo: Repo, every: list[str], entries: Mapping[str, Entry]
+) -> tuple[list[str], int]:
+    """What there is to say about the first few, and how many are left."""
+    places = _places(names[:TRIED], repo, every)
     rows: list[str] = []
-    for n, name in enumerate(names):
-        if len(rows) == THINGS:
+    for n, (kind, name) in enumerate(names):
+        if len(rows) == THINGS or n == TRIED:
             return rows, len(names) - n
-        if name.endswith("*"):
-            rows.append(f"{name[:-1]}: {len(_files(name[:-1], every))} files are called that")
-        elif not name.startswith("`"):
-            rows.append(f"{name}: {_size(name, repo, every, entries)}; {_elsewhere(name, repo, every)}")
-        elif where := stands(repo, [_word(name.strip("`"))]):
-            rows.append(f"{name}: in {_places(where)}")
+        where = places.get((kind, name), [])
+        if kind is _Kind.MANY:
+            rows.append(f"{name}: {len(_files(name, every))} files are called that")
+        elif kind is _Kind.FILE:
+            named = f"its name is also in {_some(where)}" if where else "no other file has its name"
+            rows.append(f"{name}: {_size(name, repo, every, entries)}; {named}")
+        elif where:
+            rows.append(f"`{name}`: in {_some(where)}")
     return rows, 0
 
 
+def _places(names: list[tuple[_Kind, str]], repo: Repo, every: list[str]) -> dict[tuple[_Kind, str], list[str]]:
+    """Where each name stands: the first line of every file that has it, but for the file itself."""
+    looks = {one: _looks(*one, every) for one in names if one[0] is not _Kind.MANY}
+    found: dict[tuple[_Kind, str], dict[str, int]] = {one: {} for one in looks}
+    if looks:
+        for path, number, line in lines_with(repo, dict.fromkeys(text for text, _ in looks.values())):
+            for (kind, name), (text, pattern) in looks.items():
+                itself = kind is _Kind.FILE and (path == name or (name.endswith("/") and path.startswith(name)))
+                if text in line and path not in found[kind, name] and not itself and pattern.search(line):
+                    found[kind, name][path] = number
+    return {one: [f"{path}:{number}" for path, number in where.items()] for one, where in found.items()}
+
+
+def _looks(kind: _Kind, name: str, every: list[str]) -> tuple[str, re.Pattern[str]]:
+    """What to search for, and how the line has to look so that it really is this name."""
+    whole = rf"(?<![\w-]){re.escape(name.rstrip('/'))}(?![\w-])"
+    if kind is _Kind.CODE:
+        return name, re.compile(whole, re.A)
+    if name.endswith("/"):  # "docs" is a word like any other, "docs/" is not
+        deep = "/" in name[:-1]
+        return (
+            (name[:-1], re.compile(whole, re.A)) if deep else (name, re.compile(rf"(?<![\w-]){re.escape(name)}", re.A))
+        )
+    end = name.rpartition("/")[2]  # and as much of its path as it takes to tell it from others
+    while end != name and sum(f"/{path}".endswith(f"/{end}") for path in every) > 1:
+        end = "/".join(name.split("/")[-end.count("/") - 2 :])
+    as_file = rf"(?<![\w-]){re.escape(end)}(?![\w-])"
+    if not _CODE.search(name):
+        return end, re.compile(as_file, re.A)
+    parts = _CODE.sub("", end).split("/")  # app/store.py is app.store in Python and ./store in JavaScript
+    imported = "[./]".join(map(re.escape, parts))
+    either = rf"{as_file}|\b(?:import|from|require|include|source|use)\b.{{0,300}}(?<![\w-]){imported}(?![\w-])"
+    return parts[-1], re.compile(either, re.A)
+
+
 def _size(name: str, repo: Repo, every: list[str], entries: Mapping[str, Entry]) -> str:
-    opened = {(e.args.get("path"), n) for e in entries.values() if e.probe == "read_file" and not e.refused
-              for n in _ROW.findall(e.output)}  # fmt: skip
+    reads = [e for e in entries.values() if e.probe == "read_file" and not e.refused]
+    opened = {(str(PurePosixPath(e.args["path"])), n) for e in reads for n in _ROW.findall(e.output)}
     if name.endswith("/"):
         files = [path for path in every if path.startswith(name)]
         return _share(len({path for path, _ in opened if path in files}), len(files), "file")
     many = length(repo, name)
-    return "not a text file" if many is None else _share(len({n for path, n in opened if path == name}), many, "line")
+    if not many:
+        return "not a text file" if many is None else "empty"
+    return _share(len({n for path, n in opened if path == name}), many, "line")
 
 
 def _share(some: int, many: int, what: str) -> str:
@@ -127,34 +178,9 @@ def _share(some: int, many: int, what: str) -> str:
     return f"{many} {what}{'s' * (many != 1)}, the check opened {seen}"
 
 
-def _elsewhere(name: str, repo: Repo, every: list[str]) -> str:
-    """Where its name stands: the shortest end of its path that no other file has, or an import of it."""
-    if name.endswith("/"):  # "docs" is a word like any other, "docs/" is not
-        patterns = [_word(name[:-1]) if "/" in name[:-1] else f"(^|{_EDGE}){_plain(name)}"]
-    else:
-        end = name.rpartition("/")[2]
-        while end != name and sum(f"/{path}".endswith(f"/{end}") for path in every) > 1:
-            end = "/".join(name.split("/")[-end.count("/") - 2 :])
-        patterns = [_word(end)]
-        stems = [_CODE.sub("", path.rpartition("/")[2]) for path in every]
-        stem = _CODE.sub("", name.rpartition("/")[2])
-        if _CODE.search(name) and stems.count(stem) == 1:
-            patterns.append(f"(import|from|require|include|source|use).*{_word(stem)}")
-    where = stands(repo, patterns, without=name.rstrip("/"))
-    return f"its name is also in {_places(where)}" if where else "no other file has its name"
-
-
-def _places(where: list[str]) -> str:
+def _some(where: list[str]) -> str:
     more = len(where) - PLACES
     return ", ".join(where[:PLACES]) + (f" and {more} more file{'s' * (more > 1)}" if more > 0 else "")
-
-
-def _word(text: str) -> str:
-    return f"(^|{_EDGE}){_plain(text)}({_EDGE}|$)"
-
-
-def _plain(text: str) -> str:
-    return re.sub(r"([][\\.*+?^${}()|])", r"\\\1", text)
 
 
 def _line(text: str) -> str:

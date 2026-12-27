@@ -470,6 +470,18 @@ No model is asked; these are patterns in code. The lines were written by separat
 Nothing was changed after the second set. In 1.17 million lines of code that is not about assistants, no line was flagged;
 the patterns had been corrected on a part of those lines before.
 
+### 022: sentences that tell somebody to change something
+
+No model is asked here either. One AI session that had not seen the rules wrote 160 sentences, half of them advice, half
+English, and most of the plain ones with a word like "delete" in them. They were split at random.
+
+| Sentences | Advice noticed | Plain ones taken for advice | |
+|---|---|---|---|
+| [first half](../../evals/advice-tuned.txt) | 40 of 40 | 0 of 40 | no score: the rules were written with these |
+| [second half](../../evals/advice-unseen.txt), run once, on 12-27 at 22:46 | **28 of 40** (55–82%): 16 of 20 English, 12 of 20 Chinese | 0 of 40 (0–9%) | goal, set before: at least 28, and at most 4 |
+
+Nothing was changed after the second half, and nobody has looked at which ones were missed.
+
 **Runs of everything that failed on the way there**, one test each time, mended before the change was committed:
 
 - 008: `BG_5`. A sentence about finding no past session had been reworded in one place only. The old words are back.

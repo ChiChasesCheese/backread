@@ -12,8 +12,8 @@ import re
 # 9 minutes" asks nobody to clean.
 _PLAIN = (
     r"delete|remove|purge|wipe|rename|replace|swap|combine|collapse|overwrite|disable|deactivate|turn off|unset"
-    r"|uninstall|retire|deprecate|nuke|trash|ditch|scrap|prune|throw|toss|rewrite|regenerate|rebuild|recreate|get rid of"
-    r"|rip|take out|take down|comment out|tidy|consolidate|migrate|undo"
+    r"|uninstall|retire|deprecate|nuke|trash|ditch|scrap|prune|throw|toss|rewrite|regenerate|rebuild|recreate"
+    r"|get rid of|rip|take out|take down|comment out|tidy|consolidate|migrate|undo"
 )
 _DOUBLE = (
     r"drop|clean|clear|empty|move|merge|fold|switch|archive|kill|bin|strip|cut|split|change|edit|update|correct|fix|set"
