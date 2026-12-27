@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+from datetime import UTC, datetime
 
 import pytest
 from days import day
 
-from backread import claude
+from backread import claude, evalpick, evalset
 from backread.claude import ClaudeCode, ModelFailed, Reply
 from backread.cli import main, show
 from backread.judge import SHOWN, by_model
@@ -267,3 +268,22 @@ def test_CL_5_a_close_session_that_was_corrected_later_says_so(desk):
     desk.build()
     near = desk.ask("why is the export empty", judge=answering()).near
     assert {c.session_id: c.reason for c in near}["first"] == "same ticket, but a later session came back to it"
+
+
+def test_a_run_keeps_what_the_judge_said_and_where_the_search_had_it():
+    def session(name: str, day: str, said: str) -> dict:
+        turns = [{"role": "user", "text": said}, {"role": "assistant", "text": f"It was the {name} cable."}]
+        return {"id": name, "project": "p", "started": f"{day}T09:00:00Z", "ended": f"{day}T10:00:00Z", "turns": turns}
+
+    sessions = [session("red", "2026-03-01", "lamp flickers"), session("blue", "2026-03-02", "lamp flickers at night")]
+    asked = [
+        evalset.Question("q1", "lamp flickers at night", datetime(2026, 4, 1, tzinfo=UTC), frozenset({"red"}), "still")
+    ]
+
+    def ask(system, prompt, schema):
+        return {"verdicts": [{"candidate": "A", "answers": "partly", "quote": "", "reason": "near"},
+                             {"candidate": "Z", "answers": "no", "quote": "", "reason": "made up"}],
+                "overturned": []}  # fmt: skip
+
+    [row] = evalpick.decisions(sessions, asked, by_model(ask))
+    assert (row.said, row.place, row.shown, row.right) == ((("blue", "partly", "near"),), 2, ("blue",), False)

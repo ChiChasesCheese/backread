@@ -48,6 +48,7 @@ class Decision:
     outcome: Outcome
     chosen: tuple[tuple[Hit, str], ...] = ()  # with the reason for each
     note: str | None = None
+    said: tuple[tuple[str, str, str], ...] = ()  # session, verdict and reason, as the judge gave them, for the eval
 
 
 Judge = Callable[[sqlite3.Connection, str, datetime, Sequence[Hit]], Decision]

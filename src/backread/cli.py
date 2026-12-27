@@ -617,6 +617,8 @@ def _eval(args: argparse.Namespace, claude: ClaudeCode, argv: list[str]) -> int:
         say(text)
         if is_tuning(args.questions):
             say("Wrong on: " + (", ".join(r.question.id for r in rows if not r.right) or "nothing"))
+            for row in rows:
+                say(evalpick.told(row))
     return 0
 
 

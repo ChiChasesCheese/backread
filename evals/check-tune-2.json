@@ -1,0 +1,724 @@
+[
+ {
+  "id": "bike-open-ride",
+  "now": "changed",
+  "question": "有用户说车早就还进桩里了，订单却收了一整天的钱。这还是春天查过的那个原因吗？",
+  "asked": "2026-10-14",
+  "session_day": "2026-03-19",
+  "about": "(只|仅|靠|依赖|才).{0,14}锁车|锁车(事件|消息).{0,12}(才|结束|丢)|on_lock|(一直|始终).{0,4}(开着|未结束|没结束|没关)",
+  "decisive": [
+   "def close_docked(rides, docks):",
+   "docks.holds(ride.bike)",
+   "(\"close_docked\", 60)"
+  ],
+  "turns": [
+   [
+    "user",
+    "用户 5521 说昨天早上八点就还车了，结果收了 24 小时的钱"
+   ],
+   [
+    "assistant",
+    "我先看这辆车昨天的记录，再看订单是在哪里结束的。"
+   ],
+   [
+    "assistant",
+    "车 08:12 就进桩了，但是对应的锁车事件一直没传上来。rides/end.py 里只有 on_lock 会结束订单，没有别的地方会去关它，所以 rides/billing.py 一直算到 24 小时封顶。"
+   ],
+   [
+    "user",
+    "一句话说下原因"
+   ],
+   [
+    "assistant",
+    "原因：订单只靠锁车事件来结束，事件丢了，订单就一直开着，直到 24 小时封顶。"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-12",
+    "message": "Rides and billing",
+    "files": {
+     "rides/end.py": "def on_lock(event, rides):\n    ride = rides.open_for(event.bike)\n    if ride:\n        ride.close(event.at)\n",
+     "rides/billing.py": "DAY_CAP_MINUTES = 24 * 60\nPRICE_PER_MINUTE = 0.05\n\n\ndef cost(ride, now):\n    end = ride.ended_at or now\n    minutes = (end - ride.started_at).total_seconds() // 60\n    return min(DAY_CAP_MINUTES, minutes) * PRICE_PER_MINUTE\n"
+    }
+   },
+   {
+    "day": "2026-04-15",
+    "message": "Close rides whose bike is back in a dock",
+    "files": {
+     "rides/reconcile.py": "def close_docked(rides, docks):\n    \"\"\"Some lock events never reach us, so ask the docks which bikes they hold.\"\"\"\n    for ride in rides.open():\n        found = docks.holds(ride.bike)\n        if found:\n            ride.close(found.since)\n",
+     "jobs/schedule.py": "JOBS = [\n    (\"close_docked\", 60),\n    (\"rebalance_report\", 86400),\n]\n"
+    }
+   },
+   {
+    "day": "2026-08-20",
+    "message": "New price per minute",
+    "files": {
+     "rides/billing.py": "DAY_CAP_MINUTES = 24 * 60\nPRICE_PER_MINUTE = 0.06\n\n\ndef cost(ride, now):\n    end = ride.ended_at or now\n    minutes = (end - ride.started_at).total_seconds() // 60\n    return min(DAY_CAP_MINUTES, minutes) * PRICE_PER_MINUTE\n"
+    }
+   }
+  ],
+  "mention": "帮忙看下，还是春天那个原因吗？",
+  "thread": [
+   [
+    "an app",
+    "工单 #7731：扣费异常，用户要求退款"
+   ],
+   [
+    "person 1",
+    "又来一个，说车早就还进桩里了，订单却收了一整天的钱"
+   ],
+   [
+    "person 2",
+    "是不是八月涨价的关系？"
+   ],
+   [
+    "person 1",
+    "涨价也不至于涨这么多吧，是按 24 小时算的"
+   ],
+   [
+    "person 3",
+    "对了，下午的例会改到四点"
+   ],
+   [
+    "person 1",
+    "ride 88213 state=open started=2026-10-12T08:41 ended=-"
+   ],
+   [
+    "person 2",
+    "春天好像也有过这种，当时有人查过，结论我不记得了"
+   ]
+  ]
+ },
+ {
+  "id": "podcast-too-quiet",
+  "now": "changed",
+  "question": "Listeners say the new episode is much quieter than other podcasts. Is it still what we found in February?",
+  "asked": "2026-09-30",
+  "session_day": "2026-02-24",
+  "about": "-23\\b|TARGET_LUFS|broadcast (level|loudness|standard|target)|\\b7 dB|dB (quieter|below|lower)",
+  "decisive": [
+   "loudness_lufs = -16",
+   "episode.show.settings[\"loudness_lufs\"]"
+  ],
+  "turns": [
+   [
+    "user",
+    "we get mails that our episodes are too quiet compared to other podcasts"
+   ],
+   [
+    "assistant",
+    "Reading how an episode is brought to its final volume."
+   ],
+   [
+    "assistant",
+    "audio/export.py normalises every episode to TARGET_LUFS = -23. That is the level for broadcast. Podcast apps expect about -16, so our episodes come out 7 dB quieter than the ones people hear before and after them."
+   ],
+   [
+    "user",
+    "ok so not the microphones"
+   ],
+   [
+    "assistant",
+    "No. The recordings are fine. Cause: the export brings every episode down to -23 LUFS."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-16",
+    "message": "Export episodes and trailers",
+    "files": {
+     "audio/loudness.py": "def normalise(audio, target):\n    return audio.gain(target - audio.measured_lufs())\n",
+     "audio/export.py": "from .loudness import normalise\n\nTARGET_LUFS = -23\n\n\ndef export(episode):\n    return normalise(episode.audio, TARGET_LUFS)\n",
+     "audio/trailer.py": "from .loudness import normalise\n\nTRAILER_LUFS = -23\n\n\ndef trailer(episode, seconds=60):\n    return normalise(episode.audio.first(seconds), TRAILER_LUFS)\n"
+    }
+   },
+   {
+    "day": "2026-06-03",
+    "message": "Take the loudness from the settings of each show",
+    "files": {
+     "audio/export.py": "from .loudness import normalise\n\n\ndef export(episode):\n    return normalise(episode.audio, episode.show.settings[\"loudness_lufs\"])\n",
+     "shows/defaults.toml": "loudness_lufs = -16\nintro_seconds = 12\nlanguage = \"en\"\n"
+    }
+   },
+   {
+    "day": "2026-07-20",
+    "message": "Trailers fade out",
+    "files": {
+     "audio/trailer.py": "from .loudness import normalise\n\nTRAILER_LUFS = -23\n\n\ndef trailer(episode, seconds=60):\n    return normalise(episode.audio.first(seconds).fade_out(2), TRAILER_LUFS)\n"
+    }
+   }
+  ],
+  "mention": "is this still the thing from february?",
+  "thread": [
+   [
+    "person 1",
+    "three mails today: new episode is way too quiet"
+   ],
+   [
+    "person 2",
+    "too quiet compared to what?"
+   ],
+   [
+    "person 1",
+    "to other podcasts. they turn it up for us and then the next show shouts at them"
+   ],
+   [
+    "person 3",
+    "I bet it's the new microphone in studio B"
+   ],
+   [
+    "person 2",
+    "who has the key to studio B by the way"
+   ],
+   [
+    "person 1",
+    "with me. and it wasn't recorded there"
+   ],
+   [
+    "person 3",
+    "export log says: episode 212 done in 48s, 0 warnings"
+   ],
+   [
+    "person 2",
+    "somebody looked into the volume in february, something with a number in the export"
+   ]
+  ]
+ },
+ {
+  "id": "laundry-slot-length",
+  "now": "changed",
+  "question": "宿舍洗衣房：预约时间到了，机器还在洗上一个人的衣服。还是三月份查出来的那个原因吗？",
+  "asked": "2026-11-03",
+  "session_day": "2026-03-12",
+  "about": "\\b45\\b|same (slot|length)|fixed[- ](slot|length|size)|(no matter|regardless of|whatever|ignor\\w+) (which |the |what )*(chosen |selected )?program",
+  "decisive": [
+   "PROGRAMS[booking.program] + BUFFER_MINUTES",
+   "BUFFER_MINUTES = 5"
+  ],
+  "turns": [
+   [
+    "user",
+    "students come down for their slot and the machine is still running somebody else's wash"
+   ],
+   [
+    "assistant",
+    "laundry/slots.py gives every booking the same SLOT of 45 minutes. The cotton program runs for 70 minutes, see laundry/programs.py, so whoever books after a cotton wash finds the machine busy for another 25 minutes."
+   ],
+   [
+    "user",
+    "so nobody is overrunning on purpose"
+   ],
+   [
+    "assistant",
+    "No. Cause: a slot is always 45 minutes long, no matter which program was chosen."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-19",
+    "message": "Laundry bookings",
+    "files": {
+     "laundry/slots.py": "from datetime import timedelta\n\nSLOT = timedelta(minutes=45)\n\n\ndef next_free(booking):\n    return booking.start + SLOT\n",
+     "laundry/programs.py": "PROGRAMS = {\"quick\": 30, \"mixed\": 45, \"cotton\": 70}\n"
+    }
+   },
+   {
+    "day": "2026-05-27",
+    "message": "A booking lasts as long as its program",
+    "files": {
+     "laundry/slots.py": "from datetime import timedelta\n\nfrom .programs import PROGRAMS\n\nBUFFER_MINUTES = 5\n\n\ndef next_free(booking):\n    return booking.start + timedelta(minutes=PROGRAMS[booking.program] + BUFFER_MINUTES)\n"
+    }
+   },
+   {
+    "day": "2026-09-10",
+    "message": "Add the eco program",
+    "files": {
+     "laundry/programs.py": "PROGRAMS = {\"quick\": 30, \"mixed\": 45, \"cotton\": 70, \"eco\": 150}\n"
+    }
+   }
+  ],
+  "mention": "有人能查一下吗，是不是三月份那个原因？",
+  "thread": [
+   [
+    "person 1",
+    "3 号楼洗衣房又有人投诉，预约时间到了，机器还在洗上一个人的衣服"
+   ],
+   [
+    "person 2",
+    "上一个人忘了拿衣服吧"
+   ],
+   [
+    "person 1",
+    "不是，机器还在转，屏幕上还剩二十分钟"
+   ],
+   [
+    "person 3",
+    "烘干机的投币口也坏了，我已经报修了"
+   ],
+   [
+    "person 2",
+    "那就是有人偷偷多按了一次？"
+   ],
+   [
+    "person 1",
+    "一个晚上三台都这样，不太可能"
+   ],
+   [
+    "an app",
+    "booking 40981 machine=W3 start=19:00 status=blocked reason=machine_running"
+   ],
+   [
+    "person 1",
+    "三月份查过一次，好像跟预约时长有关"
+   ],
+   [
+    "person 2",
+    "那次后来改了没有？"
+   ]
+  ]
+ },
+ {
+  "id": "kiln-night-message",
+  "now": "holds",
+  "question": "Kiln 2 finished during the night and the person who booked it never got a message. Is it still what we found in February?",
+  "asked": "2026-08-25",
+  "session_day": "2026-02-10",
+  "about": "QUIET_|quiet hours|\\b22\\b.{0,16}\\b7\\b|\\bdrop(s|ped)?\\b|discard|never sent|not sent|without sending|instead of (being )?(queued|kept|held)",
+  "decisive": [
+   "if hour >= QUIET_FROM or hour < QUIET_TO:",
+   "QUIET_FROM, QUIET_TO = 22, 7"
+  ],
+  "turns": [
+   [
+    "user",
+    "people say they get no text when their firing is done. not always though"
+   ],
+   [
+    "assistant",
+    "kiln/notify.py returns without sending when the hour is between QUIET_FROM = 22 and QUIET_TO = 7. The message isn't kept for the morning, it is simply dropped. So everyone whose firing ends at night hears nothing."
+   ],
+   [
+    "user",
+    "that explains why it's mostly the long firings"
+   ],
+   [
+    "assistant",
+    "Yes, those end at night most often. Cause: messages between 22 and 7 o'clock are dropped and never sent later."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-14",
+    "message": "Messages for kilns and classes",
+    "files": {
+     "kiln/notify.py": "QUIET_FROM, QUIET_TO = 22, 7\n\n\ndef firing_done(kiln, owner, hour, sms):\n    if hour >= QUIET_FROM or hour < QUIET_TO:\n        return\n    sms.send(owner.phone, f\"{kiln.name} has cooled down\")\n",
+     "classes/notify.py": "def class_moved(lesson, people, sms):\n    for person in people:\n        sms.send(person.phone, f\"{lesson.title} moved to {lesson.start}\")\n"
+    }
+   },
+   {
+    "day": "2026-04-22",
+    "message": "Hold messages back at night and send them at seven",
+    "files": {
+     "classes/notify.py": "NIGHT = {22, 23, 0, 1, 2, 3, 4, 5, 6}\n\n\ndef class_moved(lesson, people, hour, sms, outbox):\n    send = outbox.at_seven if hour in NIGHT else sms.send\n    for person in people:\n        send(person.phone, f\"{lesson.title} moved to {lesson.start}\")\n"
+    }
+   },
+   {
+    "day": "2026-07-02",
+    "message": "Kiln message says which shelf",
+    "files": {
+     "kiln/notify.py": "QUIET_FROM, QUIET_TO = 22, 7\n\n\ndef firing_done(kiln, owner, hour, sms):\n    if hour >= QUIET_FROM or hour < QUIET_TO:\n        return\n    sms.send(owner.phone, f\"{kiln.name} has cooled down, your pieces are on shelf {kiln.shelf}\")\n"
+    }
+   }
+  ],
+  "mention": "can you check if it's still the february thing?",
+  "thread": [
+   [
+    "person 1",
+    "someone's bowls sat in kiln 2 until noon, she says she never got the text that it was done"
+   ],
+   [
+    "person 2",
+    "wrong number in her profile maybe"
+   ],
+   [
+    "person 1",
+    "checked, the number is right. she got the one about the class on tuesday"
+   ],
+   [
+    "person 3",
+    "we're nearly out of white glaze, shall I order?"
+   ],
+   [
+    "person 1",
+    "yes please, two buckets"
+   ],
+   [
+    "person 2",
+    "kiln-2 cone 6 program end 03:42 max 1222C ok"
+   ],
+   [
+    "person 1",
+    "so it ended in the middle of the night"
+   ],
+   [
+    "person 2",
+    "didn't we change something in april so that night messages go out in the morning?"
+   ],
+   [
+    "person 1",
+    "I think so? there was also something in february"
+   ]
+  ]
+ },
+ {
+  "id": "aquarium-late-alarm",
+  "now": "holds",
+  "question": "珊瑚缸水温昨晚一下冲到 27 度，过了二十多分钟才报警。还是三月份说的那个原因吗，还是探头的问题？",
+  "asked": "2026-09-08",
+  "session_day": "2026-03-05",
+  "about": "平均|均值|average|mean|30 ?个读数|30 ?分钟",
+  "decisive": [
+   "temp_window_minutes = 30"
+  ],
+  "turns": [
+   [
+    "user",
+    "珊瑚缸昨晚补水的时候进了热水，水温一下子从 25 度到了 27 度，过了二十多分钟才报警，为什么这么慢"
+   ],
+   [
+    "assistant",
+    "tanks/alarm.py 不是拿当前温度去比的，它取最近 30 个读数（每分钟一个）的平均值，再跟 MAX_TEMP = 26.5 比。水温突然升高的时候，平均值要过很久才会超过上限。"
+   ],
+   [
+    "user",
+    "探头本身没问题吧"
+   ],
+   [
+    "assistant",
+    "没问题，探头每分钟都有读数，数值也对。原因：报警看的是 30 分钟的平均值，所以突然升温时会晚二十多分钟。"
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-21",
+    "message": "Tank alarms",
+    "files": {
+     "tanks/alarm.py": "from statistics import mean\n\nMAX_TEMP = 26.5\n\n\ndef too_warm(readings):\n    return mean(readings[-30:]) > MAX_TEMP\n",
+     "tanks/salt.py": "from statistics import mean\n\nMAX_SALT = 35.5\n\n\ndef too_salty(readings):\n    return mean(readings[-30:]) > MAX_SALT\n"
+    }
+   },
+   {
+    "day": "2026-05-06",
+    "message": "Move the alarm limits to the config file",
+    "files": {
+     "tanks/limits.py": "import tomllib\nfrom pathlib import Path\n\nLIMITS = tomllib.loads(Path('config/limits.toml').read_text())\n",
+     "tanks/alarm.py": "from statistics import mean\n\nfrom .limits import LIMITS\n\n\ndef too_warm(readings):\n    window = LIMITS['temp_window_minutes']\n    return mean(readings[-window:]) > LIMITS['max_temp']\n",
+     "tanks/salt.py": "from statistics import mean\n\nfrom .limits import LIMITS\n\n\ndef too_salty(readings):\n    window = LIMITS['salt_window_minutes']\n    return mean(readings[-window:]) > LIMITS['max_salt']\n",
+     "config/limits.toml": "max_temp = 26.5\ntemp_window_minutes = 30\nmax_salt = 35.5\nsalt_window_minutes = 30\n"
+    }
+   },
+   {
+    "day": "2026-07-15",
+    "message": "React faster",
+    "files": {
+     "config/limits.toml": "max_temp = 26.5\ntemp_window_minutes = 30\nmax_salt = 35.5\nsalt_window_minutes = 5\n"
+    }
+   }
+  ],
+  "mention": "帮忙确认一下，跟三月份是同一个原因吗？",
+  "thread": [
+   [
+    "an app",
+    "ALARM tank=coral temp too high, 2026-09-08 02:51"
+   ],
+   [
+    "person 1",
+    "昨晚珊瑚缸又超温了，我看曲线 02:28 一下就到 27 度了，报警 02:51 才来"
+   ],
+   [
+    "person 2",
+    "探头是不是该换了？"
+   ],
+   [
+    "person 1",
+    "曲线是对的，说明探头有数"
+   ],
+   [
+    "person 3",
+    "企鹅馆的门禁卡谁拿走了，用完放回来"
+   ],
+   [
+    "person 2",
+    "七月不是改过一次，说报警会变快吗"
+   ],
+   [
+    "person 1",
+    "改是改了，不知道改的是不是这个"
+   ],
+   [
+    "person 2",
+    "三月份好像也晚过一次，当时有个说法，我忘了"
+   ]
+  ]
+ },
+ {
+  "id": "score-library-accents",
+  "now": "holds",
+  "question": "Searching the score library for 'elegie' still finds nothing although we own 'Élégie for strings'. Didn't somebody fix that?",
+  "asked": "2026-09-22",
+  "session_day": "2026-02-03",
+  "about": "accent|lower|diacritic|\\bé\\b|É",
+  "decisive": [
+   "if wanted in score.title.lower()"
+  ],
+  "turns": [
+   [
+    "user",
+    "the librarian types elegie and gets no results, but the piece is there"
+   ],
+   [
+    "assistant",
+    "scores/search.py compares lower case letters and nothing else. The title is 'Élégie for strings', and 'elegie' without the accents isn't contained in 'élégie for strings'."
+   ],
+   [
+    "user",
+    "so it only works with a french keyboard"
+   ],
+   [
+    "assistant",
+    "In effect, yes. Cause: the title search doesn't ignore accents, it only lowers the case."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-08",
+    "message": "Search scores and composers",
+    "files": {
+     "scores/search.py": "def find(scores, words):\n    wanted = words.lower()\n    return [score for score in scores if wanted in score.title.lower()]\n",
+     "composers/search.py": "def find(composers, words):\n    wanted = words.lower()\n    return [one for one in composers if wanted in one.name.lower()]\n"
+    }
+   },
+   {
+    "day": "2026-04-21",
+    "message": "Find names typed without accents",
+    "files": {
+     "text/fold.py": "import unicodedata\n\n\ndef fold(text):\n    parts = unicodedata.normalize('NFKD', text)\n    return ''.join(c for c in parts if not unicodedata.combining(c)).lower()\n",
+     "composers/search.py": "from text.fold import fold\n\n\ndef find(composers, words):\n    wanted = fold(words)\n    return [one for one in composers if wanted in fold(one.name)]\n"
+    }
+   },
+   {
+    "day": "2026-06-30",
+    "message": "Newest edition first",
+    "files": {
+     "scores/search.py": "def find(scores, words):\n    wanted = words.lower()\n    found = [score for score in scores if wanted in score.title.lower()]\n    return sorted(found, key=lambda score: score.edition_year, reverse=True)\n"
+    }
+   }
+  ],
+  "mention": "wasn't this fixed? can you have a look",
+  "thread": [
+   [
+    "person 1",
+    "second violins ask for the parts of the elegie. I type elegie in the score library and get nothing"
+   ],
+   [
+    "person 2",
+    "do we own it?"
+   ],
+   [
+    "person 1",
+    "yes, 'Élégie for strings', it's in cabinet 14, I'm looking at it"
+   ],
+   [
+    "person 3",
+    "maybe the entry got deleted when we moved the cabinets"
+   ],
+   [
+    "person 1",
+    "no, it shows up when I scroll through the list"
+   ],
+   [
+    "person 2",
+    "rehearsal on thursday is at 7 now, not 7:30"
+   ],
+   [
+    "person 1",
+    "GET /scores?q=elegie 200 0 results 12ms"
+   ],
+   [
+    "person 3",
+    "I thought somebody fixed the french letters in spring"
+   ],
+   [
+    "person 2",
+    "that was for something else I think. or not?"
+   ]
+  ]
+ },
+ {
+  "id": "printer-seven-threads",
+  "now": "cannot_check",
+  "question": "Parts from 3D printer 7 are covered in thin threads again, the other printers are fine. Same reason as in April?",
+  "asked": "2026-10-06",
+  "session_day": "2026-04-09",
+  "about": "nozzle|worn|wear|0\\.52",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "everything from printer 7 has thin plastic threads all over it. same file is clean on printer 6"
+   ],
+   [
+    "assistant",
+    "The settings that slicer/profile.py sends are the same for both printers, so I compared the machines. On the maintenance photo from this morning the nozzle of printer 7 measures 0.52 mm where it should be 0.40."
+   ],
+   [
+    "user",
+    "so it's worn out"
+   ],
+   [
+    "assistant",
+    "Yes. Cause: the nozzle on printer 7 is worn, it's 0.12 mm too wide. Nothing in our code or in the file is wrong."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-01-27",
+    "message": "Print settings per material",
+    "files": {
+     "slicer/profile.py": "NOZZLE_TEMP = {\"rigid\": 210, \"flexible\": 225}\nRETRACT_MM = 0.8\n\n\ndef settings(material):\n    return {\"temp\": NOZZLE_TEMP[material], \"retract\": RETRACT_MM}\n",
+     "farm/assign.py": "def next_printer(printers):\n    return min((p for p in printers if p.ready), key=lambda p: p.queue_length)\n"
+    }
+   },
+   {
+    "day": "2026-07-08",
+    "message": "Lower temperature for flexible material",
+    "files": {
+     "slicer/profile.py": "NOZZLE_TEMP = {\"rigid\": 210, \"flexible\": 218}\nRETRACT_MM = 0.8\n\n\ndef settings(material):\n    return {\"temp\": NOZZLE_TEMP[material], \"retract\": RETRACT_MM}\n"
+    }
+   }
+  ],
+  "mention": "same reason as in april? pls check",
+  "thread": [
+   [
+    "person 1",
+    "printer 7 is spinning cobwebs again, look at the photos in the folder"
+   ],
+   [
+    "person 2",
+    "which material?"
+   ],
+   [
+    "person 1",
+    "the normal rigid one"
+   ],
+   [
+    "person 3",
+    "someone changed the temperatures in july, it's got to be that"
+   ],
+   [
+    "person 2",
+    "then all the printers would do it"
+   ],
+   [
+    "person 1",
+    "right, 1 to 6 are clean with the same file"
+   ],
+   [
+    "an app",
+    "job 5520 printer=7 material=rigid status=done duration=3h12m"
+   ],
+   [
+    "person 3",
+    "coffee machine is fixed btw"
+   ],
+   [
+    "person 1",
+    "we had exactly this in april on the same printer"
+   ]
+  ]
+ },
+ {
+  "id": "carwash-terminal",
+  "now": "cannot_check",
+  "question": "洗车场 3 号站的刷卡机又显示没有连接，其他站都正常。跟五月那次是同一个原因吗？",
+  "asked": "2026-11-17",
+  "session_day": "2026-05-19",
+  "about": "\\bSIM\\b|carrier|unpaid|(phone|mobile) (bill|contract|provider)",
+  "decisive": [],
+  "turns": [
+   [
+    "user",
+    "card terminal at wash site 3 says 'no connection' since this morning. sites 1, 2 and 4 are fine"
+   ],
+   [
+    "assistant",
+    "Our payment gateway hasn't had a single request from site 3 since 06:40, so it doesn't get as far as our code. Next is the router on site."
+   ],
+   [
+    "user",
+    "i can log in to the router from here, what do you need"
+   ],
+   [
+    "assistant",
+    "From the router page you sent: signal is good, registration denied, 'SIM blocked by carrier'. The bill for April wasn't paid. Cause: the carrier blocked the SIM card in the router at site 3. Nothing in our software can bring it back, somebody has to pay the bill."
+   ]
+  ],
+  "commits": [
+   {
+    "day": "2026-02-04",
+    "message": "Payment line for the wash sites",
+    "files": {
+     "terminals/gateway.py": "import socket\n\nHOST = \"pay.gateway.example\"\nCONNECT_TIMEOUT = 5\n\n\ndef open_line(port=8443):\n    return socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)\n",
+     "terminals/screen.py": "def message(online):\n    return \"insert card\" if online else \"no connection\"\n"
+    }
+   },
+   {
+    "day": "2026-08-13",
+    "message": "Wait longer for the payment line",
+    "files": {
+     "terminals/gateway.py": "import socket\n\nHOST = \"pay.gateway.example\"\nCONNECT_TIMEOUT = 12\n\n\ndef open_line(port=8443):\n    return socket.create_connection((HOST, port), timeout=CONNECT_TIMEOUT)\n"
+    }
+   }
+  ],
+  "mention": "帮忙查下，跟五月那次一样吗？",
+  "thread": [
+   [
+    "person 1",
+    "3 号站的刷卡机又连不上了，屏幕显示 no connection"
+   ],
+   [
+    "person 2",
+    "重启过没有"
+   ],
+   [
+    "person 1",
+    "重启两次了，没用。1、2、4 号站都正常"
+   ],
+   [
+    "person 3",
+    "八月不是改过超时吗，会不会是那个改坏了？"
+   ],
+   [
+    "person 1",
+    "改坏了的话四个站应该都有问题吧"
+   ],
+   [
+    "person 2",
+    "今天泡沫液到货，记得签收"
+   ],
+   [
+    "person 1",
+    "2026-11-17 07:05:12 site=3 terminal=T1 offline last_seen=2026-11-16 23:58"
+   ],
+   [
+    "person 3",
+    "五月那次是怎么弄好的？"
+   ],
+   [
+    "person 1",
+    "不记得了，反正不是我们自己修的"
+   ]
+  ]
+ }
+]

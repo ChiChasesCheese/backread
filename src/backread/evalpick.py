@@ -67,6 +67,8 @@ class Row:
     outcome: Outcome
     shown: tuple[str, ...]
     fell_back: bool = False
+    said: tuple[tuple[str, str, str], ...] = ()
+    place: int | None = None  # of the right one in the search
 
     @property
     def right(self) -> bool:
@@ -79,8 +81,18 @@ def decisions(sessions: list[dict], questions: list[evalset.Question], judge: Ju
         refresh(index, evalset.write_files(sessions, Path(folder) / "projects"))
 
         def answer(q: evalset.Question) -> Row:
-            result = pick(index, q.text, q.asked_at, judge)
-            return Row(q, result.outcome, tuple(c.session_id for c in result.candidates), result.note is not None)
+            seen: dict = {}
+
+            def watched(db, question, asked_at, hits):
+                seen["hits"] = [h.session_id for h in hits]
+                decision = judge(db, question, asked_at, hits)
+                seen["said"] = decision.said
+                return decision
+
+            result = pick(index, q.text, q.asked_at, watched)
+            shown = tuple(c.session_id for c in result.candidates)
+            place = next((n for n, one in enumerate(seen.get("hits", ()), start=1) if one in q.gold), None)
+            return Row(q, result.outcome, shown, result.note is not None, seen.get("said", ()), place)
 
         return list(pool.map(answer, questions))
 
@@ -144,6 +156,19 @@ def report(name: str, judge_name: str, title: list[Rank], full: list[Rank], rows
             "",
         ]
     return "\n".join(lines)
+
+
+def told(row: Row) -> str:
+    """One tuning question in a line, and why, when it went wrong. Never for held-out ones."""
+    q = row.question
+    line = f"{q.id} {q.kind}: {'ok' if row.right else 'WRONG'}, {row.outcome}"
+    if q.gold:
+        line += f", the search had it {f'at {row.place}' if row.place else 'nowhere'}"
+    if not row.right:
+        wanted = [f"{verdict} to the right one ({reason})" for one, verdict, reason in row.said if one in q.gold]
+        taken = [f"{verdict} to {one[:8]} ({reason})" for one, verdict, reason in row.said if one in row.shown]
+        line += "".join(f"; {what}" for what in [*wanted, *taken])
+    return line
 
 
 def run(path: Path, judge: Judge, judge_name: str, jobs: int = 1) -> tuple[str, list[Row]]:

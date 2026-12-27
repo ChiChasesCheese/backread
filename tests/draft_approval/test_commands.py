@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from approval_tools import THREAD
 
-from backread import cli, evalcheck, evalpick, service
+from backread import cli, evalcheck, evalpick, evalset, service
 from backread.check import Now
 from backread.cli import main, show
 from backread.flow import Looked, Press
@@ -384,17 +384,32 @@ def test_questions_without_a_thread_cannot_be_scored_with_one(scored, monkeypatc
 def test_what_picking_is_scored_with(scored, tmp_path, monkeypatch, judge, name):
     wrong = []
     given = []
-
-    class Row:
-        def __init__(self, right: bool) -> None:
-            self.right, self.question = right, type("Q", (), {"id": "q1" if right else "q2"})
-
-    monkeypatch.setattr(evalpick, "run", lambda *args: given.append(args) or ("The score.", [Row(True), *wrong]))
+    asked = evalset.Question("q1", "?", datetime(2026, 1, 1), frozenset({"right-one"}), "still")
+    fine = evalpick.Row(asked, Outcome.PICKED, ("right-one",), place=2)
+    monkeypatch.setattr(evalpick, "run", lambda *args: given.append(args) or ("The score.", [fine, *wrong]))
     questions, report = ROOT / "evals" / "tune.json", tmp_path / "report.md"
     words = ("eval", "--set", questions, "--judge", judge, "--model", "opus", "--jobs", 3, "--report", report)
     code, said, kept = scored(*words)
-    assert code == 0 and said.splitlines()[:2] == ["The score.", "Wrong on: nothing"]
+    ok = "q1 still: ok, picked, the search had it at 2"
+    assert code == 0 and said.splitlines()[:3] == ["The score.", "Wrong on: nothing", ok]
     assert report.read_text() == "The score." and ("The score." in kept) is (judge == "claude")
     assert given[0][0] == questions and given[0][2:] == (name, 3)
-    wrong.append(Row(False))
-    assert "Wrong on: q2\n" in scored(*words)[1]
+    verdicts = (("another-one", "partly", "same page"), ("right-one", "no", "another month"))
+    wrong.append(evalpick.Row(replace(asked, id="q2"), Outcome.CANDIDATES, ("another-one",), said=verdicts))
+    wrong.append(evalpick.Row(replace(asked, id="q3", gold=frozenset()), Outcome.PICKED, ("another-one",)))
+    said = scored(*words)[1].splitlines()
+    assert said[1] == "Wrong on: q2, q3"
+    assert said[3:5] == [
+        "q2 still: WRONG, candidates, the search had it nowhere; no to the right one (another month);"
+        " partly to another- (same page)",
+        "q3 still: WRONG, picked",
+    ]
+
+
+def test_an_exam_never_says_which_question_went_wrong(scored, tmp_path, monkeypatch):
+    asked = evalset.Question("q1", "?", datetime(2026, 1, 1), frozenset({"right-one"}), "still")
+    monkeypatch.setattr(evalpick, "run", lambda *_: ("The score.", [evalpick.Row(asked, Outcome.NONE, ())]))
+    exam = tmp_path / "heldout.json"
+    exam.write_text(json.dumps({"sessions": [], "questions": []}))
+    code, said, kept = scored("eval", "--set", exam)
+    assert code == 0 and said == "The score.\n" and "q1" not in kept

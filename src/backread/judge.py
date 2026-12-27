@@ -120,7 +120,12 @@ def by_model(ask: Ask, needed: bool = False) -> Callable[[sqlite3.Connection, st
         )
         try:
             answer = ask(SYSTEM, prompt, SCHEMA)
-            return _decide(shown, records, answer)
+            heard = tuple(
+                (shown[v["candidate"]].session_id, str(v["answers"]), str(v["reason"]))
+                for v in answer["verdicts"]
+                if v["candidate"] in shown
+            )
+            return replace(_decide(shown, records, answer), said=heard)
         except (ModelFailed, KeyError, TypeError, AttributeError) as problem:
             if needed and isinstance(problem, Unavailable):
                 raise
