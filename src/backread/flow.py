@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 
+from . import touches
 from .check import SAID
 from .draft import MAX_REPLY, Ask, LeftOut, gone, size, write_draft
 from .investigate import Report
@@ -224,7 +225,8 @@ class Flow:
             else ""
         )
         orders = warning(report.orders)
-        parts = (left_out, orders, event.aside, found.aside, which, old, still_open)
+        touched = touches.warning(draft.text, draft.repo, draft.commit, report.entries) if draft else ""
+        parts = (left_out, orders, event.aside, found.aside, which, old, still_open, touched)
         note = "\n".join(filter(None, parts))
         if not draft and report.broke_off:
             parts = (CANNOT + (report.stopped or ""), orders, event.aside, found.aside, which)
@@ -390,7 +392,9 @@ class Flow:
         masked = redact(text)
         if size(masked) > MAX_REPLY:
             return Press.TOO_LONG, draft
-        notes = [MASKED if masked != text else "", *(one for one in draft.note.split("\n") if one != MASKED)]
+        before = [one for one in touches.without(draft.note).split("\n") if one != MASKED]
+        touched = touches.warning(masked, draft.repo, draft.commit, None)  # it may be about other files now, or gone
+        notes = [MASKED if masked != text else "", *before, touched]
         new = self.store.edit(draft, masked, "\n".join(filter(None, notes)))
         return (None, new) if new else self._beaten(draft_id, digest, by)
 

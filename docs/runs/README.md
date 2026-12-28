@@ -349,6 +349,8 @@ machines. The pull requests of the first two days were in the private repository
 | 12-27 11:29 | the same | 122d704, a fresh copy of main, on Python 3.13 | 1,183 | 7 | 0 |
 | 12-27 22:17 | public PR 3 and 4, changes 020 and 021 | 6218985, on main, by GitHub on the same three | 1,346 | 4 | 0 |
 | 12-27 22:20 | the same | 6218985, a fresh copy of main, on Python 3.13 | 1,343 | 7 | 0 |
+| 12-27 23:15 | public PR 5, the name written "Backread" | f8c1735, on main, by GitHub on the same three | 1,346 | 4 | 0 |
+| 12-27, before 23:21 | the same | f8c1735, a fresh copy of main, on Python 3.13 | 1,343 | 7 | 0 |
 
 The one failure is in a test, not in Backread. `test_whoever_reads_it_may_stop_reading` reads one line of 96 KB and
 hangs up, and counted on the rest not fitting into the pipe. Python 3.14 reads ahead as much as the pipe holds, 64 KB, when
@@ -376,6 +378,8 @@ purpose": one line of the change is broken, the tests run, and somebody should n
 | 12-27 11:04 | 020 what is left out is said | 1,212 | 7 | 0 | all: the file did not load | 91, 43 of them after the review | 15, two of them code that was not needed; two change nothing that can be seen, and stay |
 | 12-27 11:47 and 12:09 | 021 not found is not gone, before and after the review | 1,262 and 1,325 | 7 | **2**, both times the same | all: the file did not load | | |
 | 12-27 12:33 | the same, with the tests for what was broken | 1,343 | 7 | 0 | | 77, after the review | 25, four of them code that was not needed; two change nothing that can be seen, and stay |
+| 12-27, before 22:58 | 022 what advice would touch, before the review | 1,513 | 7 | 0 | all: the file did not load | | |
+| 12-28 00:59 | the same, rewritten after the review | 1,831 | 7 | 0 | | 877, every place in the new code | 179. After more tests and less code 67 of 870; those change nothing that can be seen, or only how long it takes |
 
 The two failures of 021 are in how the tests were started, not in Backread. They press Ctrl-C, and a shell that starts something in the
 background has it ignore Ctrl-C. In the foreground both pass.
@@ -478,9 +482,23 @@ English, and most of the plain ones with a word like "delete" in them. They were
 | Sentences | Advice noticed | Plain ones taken for advice | |
 |---|---|---|---|
 | [first half](../../evals/advice-tuned.txt) | 40 of 40 | 0 of 40 | no score: the rules were written with these |
-| [second half](../../evals/advice-unseen.txt), run once, on 12-27 at 22:46 | **28 of 40** (55–82%): 16 of 20 English, 12 of 20 Chinese | 0 of 40 (0–9%) | goal, set before: at least 28, and at most 4 |
+| [second half](../../evals/advice-unseen.txt), the first time, on 12-27 at 22:46 | **28 of 40** (55–82%): 16 of 20 English, 12 of 20 Chinese | 0 of 40 (0–9%) | goal, set before: at least 28, and at most 4 |
+| the second half again, at 23:31, with the rules as they were after the review | 29 of 40: 17 of 20 English, 12 of 20 Chinese | 0 of 40 | no score: it was run before. It only says that the new rules are not worse |
+| and on 12-28 at 00:18, with more Chinese verbs | 30 of 40: 17 of 20 English, 13 of 20 Chinese | 0 of 40 | no score either, and it will not be run again |
 
-Nothing was changed after the second half, and nobody has looked at which ones were missed.
+The rules were changed because of other sentences, not because of this half: nobody has looked at which ones were missed. The
+others are the reviewer's, and 40 new Chinese ones of advice, of which the rules noticed only 17. With the verbs in those
+added they notice all 40, and in the second half still only one more. Rules that go by words miss what is said in others.
+
+**Who loads a file.** The lines are read by rules, so they were compared with Python's own parser:
+
+| Code | Names in imports | Missed | More than the parser says |
+|---|---|---|---|
+| the 2,270 Python files of a repository of 27,561 files | 18,755 | 0 | 6, all in strings that hold code |
+| Backread itself, 85 files; this one is also a test | 2,023 | 0 | 2, the same |
+
+The first try missed 68 of the 18,755: a list of names that begins with a comment. For the 40 files of that repository's main
+package, all 375 places that import one of them are found.
 
 **Runs of everything that failed on the way there**, one test each time, mended before the change was committed:
 

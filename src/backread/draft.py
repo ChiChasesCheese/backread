@@ -17,7 +17,6 @@ from .names import is_head
 from .note import escape
 from .probes import Refused, Repo, run, still_named, still_says
 from .store import Draft, Source
-from .touches import warning
 
 Ask = Callable[[str, str, dict], dict]
 MAX_SENTENCES = 6
@@ -147,9 +146,7 @@ def write_draft(
         if used and size(text) <= MAX_REPLY:
             if some < len(kept):
                 left["too long to send"] = left.get("too long to send", 0) + len(kept) - some
-            left_out = f"Left out of the draft: {_counted(left)}." if left else ""
-            touched = warning([text for text, _ in kept[:some]], repo, report.commit, report.entries)
-            note = "\n".join(filter(None, [left_out, touched]))
+            note = f"Left out of the draft: {_counted(left)}." if left else ""
             return Draft(draft_id, 1, report.question, destination, text, sources, repo, report.commit, note=note)
     if any(evidence for _, evidence in kept):
         left["too long to send"] = left.get("too long to send", 0) + len(kept)

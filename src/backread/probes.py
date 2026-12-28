@@ -10,6 +10,7 @@ ADR-005 says why this is not a shell with a list of allowed commands.
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -28,6 +29,7 @@ MAX_FOLDERS = 40
 MAX_NAMES = 20
 MAX_NAME = 400  # a path longer than that is cut, or 20 of them could push the matches out
 MAX_COMMITS = 50
+MAX_LINKS = 50
 MAX_CHARS = 24_000
 MAX_READ = 6_000_000  # characters of files, for one search; masking them takes a second for every two million
 _HIT = re.compile(r"([^\0]*)\0(\d+)\0([^\n]*)\n?")  # name, line number, line; a name may have line breaks
@@ -263,10 +265,18 @@ def paths(repo: Repo, glob: str = "") -> list[str]:
     return out.split("\0")[:-1]
 
 
-def length(repo: Repo, path: str) -> int | None:
+def size(repo: Repo, path: str) -> int | None:
     """How many lines a file has, or None when it is not text."""
-    lines = _blob(repo, path)
-    return None if lines is None else len(lines) - (lines[-1] == "")
+    text = repo.git("cat-file", "blob", f"{repo.commit}:{path}")
+    return None if "\0" in text else text.count("\n") + (text[-1:] not in ("", "\n"))
+
+
+def links(repo: Repo) -> dict[str, str]:
+    """Links to files and folders of the same repository, and where they lead. Not more than the first few."""
+    rows = [row.partition("\t") for row in repo.git("ls-tree", "-r", "-z", repo.commit).split("\0")]
+    found = {path: repo.git("cat-file", "blob", kind.split()[2]) for kind, _, path in
+             [row for row in rows if row[0].startswith("120000 ")][:MAX_LINKS]}  # fmt: skip
+    return {path: posixpath.normpath(posixpath.join(posixpath.dirname(path), to)) for path, to in found.items()}
 
 
 def lines_with(repo: Repo, texts: Iterable[str]) -> list[tuple[str, int, str]]:

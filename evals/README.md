@@ -14,6 +14,8 @@ Everything here is invented: the people, the systems and the code.
 | `check-heldout.json` | 36 more of the same kind | one scored run per version |
 | `heldout-2.json` | 48 new sessions, 120 new questions: 24 symptoms, 18 near duplicates, 14 names, 12 in another language, 12 "is that still so?", 10 corrected later, 30 without an answer | the same, for the versions after 0.1.0 |
 | `check-heldout-2.json` | 36 new cases, each with a chat thread of 3 to 11 messages | the same |
+| `advice-tuned.txt` | 80 sentences for a reply, half of them advice, half English; the plain ones have words like "delete" in them, too | writing the rules that notice advice; no model |
+| `advice-unseen.txt` | 80 more, split off at random | one count, the first; nobody reads which ones are missed |
 
 The held-out files were written by separate AI sessions, which got the format and an example set but no results.
 Reports on them show totals only, and so do the [records of the runs](../docs/runs/README.md). Knowing which question failed would turn them into a second tuning set.
